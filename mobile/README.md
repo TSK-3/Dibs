@@ -106,3 +106,31 @@ See **[INTEGRATION.md](./INTEGRATION.md)** for the full handoff guide
   needed again after an uninstall.
 - `setForceInvalidOutput()` exists to rehearse the retry/keyword fallback
   paths on stage; keep it off during demos.
+
+
+## Connect to an Interlock workspace
+
+Use a native development build, not the mobile web preview. After installing
+dependencies, rebuild the native app (`npm run android` or `npm run ios`) so
+it includes Expo SecureStore. Use **Pair Agent → Connect your phone** in the
+deployed Interlock web dashboard. Generate the phone key and paste it into
+the app's **Interlock Workspace** card. Use a trusted HTTPS dashboard; the
+backend must have signed live-mesh access enabled and a reachable WSS URL.
+See [deployment setup](../interlock/DEPLOY.md#9-pair-the-native-app-with-a-web-workspace).
+
+- The phone and browser show the same team's claims. You can publish and
+  release your own claims from either device.
+- For voice, extract an intent in the on-device lab and choose **Use as
+  workspace draft**. Review/edit it, then tap **Publish claim**. The audio and
+  full transcript are not sent by this flow; only the claim fields you publish
+  are shared with the team.
+- Collision alerts are shown and vibrate while the app is active. The app
+  reconnects when brought to the foreground; it does not promise background
+  push notifications or offline queued publication.
+- The app saves one active workspace key in native secure storage. Creating
+  a new key replaces the old one for that account and workspace. Keys expire
+  after 30 days. **Forget** removes the local copy; **Revoke phone key** on the
+  web blocks renewal.
+- On Node 24, run `npm test` and `npm run typecheck` in `mobile/`. The web
+  suite also launches the actual mobile client against a local signed mesh and
+  verifies claims in both directions.

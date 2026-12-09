@@ -135,7 +135,7 @@ root `src/server.js` backend needs a host that can (Render, Railway, Fly).
   refused and a signed-in workspace member can see an agent post and release.
 - Ticket leases last at most five minutes. On reconnect, the console gets a new
   ticket. The mesh does not offer instant revocation of an already-issued lease.
-  Direct demo/mobile clients do not yet support this authenticated path.
+  Direct demo clients are not supported in production. Phones use workspace pairing.
 
 ## 8. Agent pairing (MCP) on Vercel
 
@@ -188,6 +188,24 @@ Consistency notes (same last-write-wins family as teams, fine at demo scale):
 - Resolve is read-only against remote storage, so agent traffic can never
   clobber a concurrent rotation.
 
+## 9. Pair the native app with a web workspace
+
+1. Set matching `MESH_TICKET_SECRET` values on the identity API and live mesh.
+2. Set `MOBILE_LIVE_WS_URL` to the public `wss://…/ws` route if `WS_BACKEND_URL`
+   is private. On Vercel, keep the same durable storage enabled.
+3. Install a new native development build with Expo SecureStore. From the
+   web dashboard, choose a workspace, open **Pair Agent → Connect your phone**,
+   generate a key, and paste it into the app.
+4. Publish on the phone and confirm it appears on the dashboard. Publish on
+   the web and check the phone, then use a second member to verify collisions.
+5. Revoke the phone key on the dashboard. New phone tickets must be rejected;
+   an already-open signed lease can remain active for up to five minutes.
+
+Phone keys are separate from coding-agent credentials. The API stores only a
+hash and expiration for a phone key in a per-user/workspace record, and reads
+current membership before renewing its socket lease. Do not include the key
+in logs, URLs, screenshots, or bug reports.
+
 ## Release gates
 
 Treat this as a staging candidate. Before an external multi-user launch:
@@ -197,8 +215,7 @@ Treat this as a staging candidate. Before an external multi-user launch:
 - Replace snapshot mirroring with transactional multi-instance identity,
   workspace and pairing storage. An acknowledged write or immediate token
   revocation is not guaranteed under the existing warm-instance model.
-- Add authenticated mobile pairing and test on actual Android/iOS devices
-  before advertising mobile support for the public mesh.
+- Verify phone pairing, background/reconnect, and collisions on actual Android and iOS devices before advertising native support.
 - Use one live-mesh process until shared claims, presence and snapshot recovery
   are designed for multiple replicas.
 

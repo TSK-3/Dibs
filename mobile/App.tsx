@@ -3,7 +3,7 @@
  * Logic lives in src/pipeline/ so the main app can import it later;
  * this screen exposes every step visibly for testing.
  */
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useRef, useState } from 'react';
 import {
   SafeAreaView,
   ScrollView,
@@ -37,6 +37,8 @@ import {
   type MetricsStats,
 } from './src/pipeline';
 import TestHarness from './src/TestHarness';
+import WorkspacePanel from './src/workspace/WorkspacePanel';
+import type { Intent } from './src/workspace/protocol';
 
 function toMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err);
@@ -53,6 +55,8 @@ export default function App() {
 
   // --- LLM state
   const [manualText, setManualText] = useState('');
+  const [workspaceDraft, setWorkspaceDraft] = useState<Intent>();
+  const scrollRef = useRef<ScrollView>(null);
   const [loadInfo, setLoadInfo] = useState<ModelLoadInfo | null>(null);
   const [pipeline, setPipeline] = useState<
     (PipelineResult & { source: 'stt' | 'manual' }) | null
@@ -187,7 +191,8 @@ export default function App() {
 
   return (
     <SafeAreaView style={styles.container}>
-      <ScrollView contentContainerStyle={styles.scroll}>
+      <ScrollView ref={scrollRef} contentContainerStyle={styles.scroll} keyboardShouldPersistTaps="handled">
+        <WorkspacePanel extracted={workspaceDraft} />
         <Text style={styles.title}>STT + LLM (on-device)</Text>
 
         {/* ---------- STT ---------- */}
@@ -294,6 +299,10 @@ export default function App() {
               </Text>
             </View>
 
+            <Button title="Use as workspace draft" onPress={() => {
+              setWorkspaceDraft({ ...pipeline.intent });
+              scrollRef.current?.scrollTo({ y: 0, animated: true });
+            }} />
             <Text style={styles.note}>
               path={pipeline.path} | generations={pipeline.generations} |{' '}
               total={pipeline.totalMs}ms

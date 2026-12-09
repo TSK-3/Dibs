@@ -129,6 +129,7 @@ export function loadConfig(overrides = {}) {
     wsBackendUrl: WS_BACKEND_URL,
     mcpTimeoutMs: MCP_TIMEOUT_MS,
     meshTicketSecret: process.env.MESH_TICKET_SECRET,
+    mobileWsUrl: process.env.MOBILE_LIVE_WS_URL,
     mcpPublicUrl: MCP_PUBLIC_URL,
     trustProxy: TRUST_PROXY,
     serveStatic: SERVE_STATIC,

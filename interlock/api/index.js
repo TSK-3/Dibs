@@ -43,6 +43,7 @@ async function bootstrap() {
   const cloud = postgresBackendFromEnv(process.env, adapterOptions) ?? cloudBackendFromEnv(process.env, adapterOptions);
   if (!cloud && config.production) throw new Error('Durable identity storage is required in production');
   if (cloud) {
+    options.durable = cloud;
     logger.log(`[auth] durable storage: ${cloud.kind} — preloading users + workspaces + pairings`);
     const [usersSnapshot, workspacesSnapshot, pairingsSnapshot] = await Promise.all([
       cloud.load('users'),

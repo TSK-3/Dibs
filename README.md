@@ -136,8 +136,9 @@ All settings are optional environment variables (see [`.env.example`](.env.examp
 A public production mesh requires `NODE_ENV=production` and a shared
 `MESH_TICKET_SECRET` (32+ characters) on both the identity service and mesh.
 The console obtains short-lived, workspace-bound tickets and the HTTP MCP
-relay signs its own tickets after checking pairing credentials. Legacy direct
-WebSocket clients and the mobile demo are development-only in this release.
+relay signs its own tickets after checking pairing credentials. For native phones, use **Pair Agent → Connect your phone** on the dashboard
+and paste the generated key into [Interlock Mobile](mobile/README.md). Legacy
+direct WebSocket clients are development-only.
 See the deployment guide before exposing the mesh.
 
 Web-console configuration (OAuth, sessions, Vercel deployment) is documented in

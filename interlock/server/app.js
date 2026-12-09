@@ -25,7 +25,8 @@ import { listRepos } from './github.js';
 import { WorkspaceStore, publicWorkspace, validateWorkspaceInput } from './workspaces.js';
 import { PairingStore } from './pairing.js';
 import { createMeshAuth } from './meshAuth.js';
-import { createBackendRelay, createMcpRouter, createPairingGuard } from './mcp.js';
+import { createMobilePairingStore, resolveMobileWsUrl } from './mobilePairing.js';
+import { createBackendRelay, createMcpRouter, createPairingGuard, extractBearerToken } from './mcp.js';
 import {
   buildAuthorizeUrl,
   buildRedirectUri,
@@ -113,6 +114,23 @@ export function createApp(options = {}) {
     logger,
     encryptionKey: sessionSecret,
   });
+  const mobilePairings = options.mobilePairings ?? createMobilePairingStore({
+    directory: path.join(config.dataDir ?? DEFAULT_DATA_DIR, 'mobile-pairings'),
+    durable: options.durable,
+  });
+  const mobileWsUrl = resolveMobileWsUrl(config.mobileWsUrl || config.wsBackendUrl, config);
+  const mobileMembership = async (teamId, userId) => {
+    if (!options.durable) {
+      const workspace = workspaces.get(teamId);
+      return workspace && workspaces.isMember(workspace, userId) ? workspace : null;
+    }
+    // Serverless web handlers can cache a directory. Never use that stale copy
+    // to mint a new mobile lease: re-check current durable membership.
+    const snapshot = await options.durable.load('workspaces');
+    const fresh = new WorkspaceStore({ initialSnapshot: snapshot, logger: {} });
+    const workspace = fresh.get(teamId);
+    return workspace && fresh.isMember(workspace, userId) ? workspace : null;
+  };
   const sessionCodec = options.sessionCodec ??
     createSessionCodec({ secret: sessionSecret, ttlMs: config.sessionTtlMs });
   // A separate signing context for the OAuth round-trip, so a state token can
@@ -534,6 +552,43 @@ export function createApp(options = {}) {
     logger.info(`[pairing] token regenerated for ${req.authUser.id}@${workspace.id} (previous token invalidated)`);
     return res.json(pairingPayload(workspace, token, { createdAt: rotatedAt, rotatedAt, lastUsedAt: null }));
   });
+
+  const phoneRoute = (fn) => (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    Promise.resolve(fn(req, res)).catch(() => {
+      logger.error('[phone] pairing operation failed');
+      if (!res.headersSent) res.status(503).json({ ok: false, error: 'mobile_unavailable' });
+    });
+  };
+
+  api.post('/workspaces/:id/mobile-pairing', requireSession, rateLimited, phoneRoute(async (req, res) => {
+    if (!meshAuth || !mobileWsUrl) return res.status(503).json({ ok: false, error: 'mobile_not_configured' });
+    const workspace = await mobileMembership(req.params.id, req.authUser.id);
+    if (!workspace) return res.status(404).json({ ok: false, error: 'not_found' });
+    const data = await mobilePairings.issue(req.authUser.id, workspace.id);
+    return res.status(201).json({ ok: true, ...data });
+  }));
+
+  api.delete('/workspaces/:id/mobile-pairing', requireSession, rateLimited, phoneRoute(async (req, res) => {
+    const workspace = await mobileMembership(req.params.id, req.authUser.id);
+    if (!workspace) {
+      return res.status(404).json({ ok: false, error: 'not_found' });
+    }
+    await mobilePairings.revoke(req.authUser.id, workspace.id);
+    return res.json({ ok: true });
+  }));
+
+  api.post('/mobile/live-ticket', rateLimited, phoneRoute(async (req, res) => {
+    if (!meshAuth || !mobileWsUrl) return res.status(503).json({ ok: false, error: 'mobile_not_configured' });
+    const identity = await mobilePairings.resolve(extractBearerToken(req.headers.authorization));
+    if (!identity) return res.status(401).json({ ok: false, error: 'invalid_mobile_pairing' });
+    const workspace = await mobileMembership(identity.teamId, identity.userId);
+    if (!workspace) return res.status(401).json({ ok: false, error: 'invalid_mobile_pairing' });
+    return res.json({
+      ok: true, ...identity, workspaceName: workspace.name, wsUrl: mobileWsUrl,
+      ticket: meshAuth.issue(identity),
+    });
+  }));
 
   // Every /api miss is JSON — never the SPA shell.
   api.use((req, res) => res.status(404).json({ ok: false, error: 'not_found', path: req.path }));

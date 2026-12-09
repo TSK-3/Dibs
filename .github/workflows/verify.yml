@@ -20,6 +20,7 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             interlock/package-lock.json
+            mobile/package-lock.json
       - run: npm ci
       - run: npm ci
         working-directory: interlock
@@ -36,3 +37,9 @@ jobs:
         working-directory: interlock
         env:
           NODE_ENV: production
+      - run: npm ci
+        working-directory: mobile
+      - run: npm run typecheck
+        working-directory: mobile
+      - run: npm test
+        working-directory: mobile

@@ -7,6 +7,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { NavigationPath } from '../../types';
 import { useWorkspace } from '../../state/WorkspaceContext';
 import { Pairing, getPairing, regeneratePairing } from '../../lib/pairingClient';
+import { PhonePairingCard } from './PhonePairingCard';
 import { describeApiError } from '../../lib/apiClient';
 
 interface PairAgentViewProps {
@@ -137,6 +138,8 @@ export const PairAgentView: React.FC<PairAgentViewProps> = ({ onNavigate }) => {
           never passes identity — every intent it posts is attributed to you automatically.
         </p>
       </div>
+
+      <PhonePairingCard key={activeWorkspace.id} workspaceId={activeWorkspace.id} />
 
       {error ? (
         <div role="alert" className="px-4 py-3 rounded-xl border border-[#ffb4ab]/40 bg-[#93000a]/15 text-[#ffdad6] text-xs leading-relaxed">

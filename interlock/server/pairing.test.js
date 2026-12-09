@@ -442,3 +442,96 @@ test('authenticated MCP and browser share the production mesh and see claim chan
   assert.equal(JSON.parse((await done.json()).result.content[0].text).status, 'released');
   await released;
 });
+
+test('phone key connects the actual mobile client to the browser workspace, and revocation blocks renewal', { timeout: 12_000 }, async (t) => {
+  const { connectWorkspace } = await import('../../mobile/src/workspace/live.ts');
+  const { parsePairing } = await import('../../mobile/src/workspace/protocol.ts');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'interlock-phone-flow-'));
+  const meshTicketSecret = SESSION_SECRET + '-phone-test';
+  const mesh = await startServer({
+    port: 0, host: '127.0.0.1', meshTicketSecret, production: true,
+    snapshotPath: path.join(dir, 'mesh.json'), logger: SILENT,
+  });
+  t.after(async () => {
+    await mesh.close();
+    fs.rmSync(dir, { force: true, recursive: true });
+  });
+  const wsBackendUrl = `ws://127.0.0.1:${mesh.port}/ws`;
+  const h = await harness({ meshTicketSecret, wsBackendUrl });
+  t.after(h.close);
+  const workspace = await h.createWorkspace();
+  const base = `/api/workspaces/${workspace.id}`;
+  const pairingEndpoint = `${base}/mobile-pairing`;
+  const mint = (key) => h.request('POST', '/api/mobile/live-ticket', {
+    user: null, headers: key ? { authorization: `Bearer ${key}` } : {},
+  });
+  assert.equal((await h.request('POST', pairingEndpoint, { user: null })).status, 401);
+  assert.equal((await h.request('POST', pairingEndpoint, { user: h.outsider })).status, 404);
+  const original = await h.request('POST', pairingEndpoint);
+  assert.equal(original.status, 201);
+  assert.equal(original.headers.get('cache-control'), 'no-store');
+  const previous = (await original.json()).token;
+  const { token } = await (await h.request('POST', pairingEndpoint)).json();
+  assert.notEqual(previous, token);
+  assert.equal((await mint(previous)).status, 401);
+  assert.equal((await mint()).status, 401);
+
+  const { token: mcpToken } = await (await h.request('GET', `${base}/pairing`)).json();
+  assert.equal((await mint(mcpToken)).status, 401, 'MCP keys cannot authenticate a phone');
+  assert.equal((await h.mcpPost({ jsonrpc: '2.0', id: 1, method: 'tools/list' }, token)).status, 401, 'phone key is not an MCP key');
+
+  const { ticket } = await (await h.request('GET', `${base}/live-ticket`)).json();
+  const web = new WebSocket(wsBackendUrl, meshProtocols(ticket));
+  t.after(() => web.terminate());
+  const webMessages = [];
+  web.on('message', (raw) => {
+    const msg = JSON.parse(raw);
+    webMessages.push(msg);
+    if (msg.type === 'claims_changed') web.send(JSON.stringify({ type: 'request_state' }));
+  });
+
+  const states = [];
+  const notices = [];
+  const pairing = parsePairing(JSON.stringify({ version: 1, origin: h.base, token }), true);
+  const phone = connectWorkspace(pairing, {
+    status() {}, state(value) { states.push(value); }, notice(value) { notices.push(value); }, busy() {},
+  }, { allowDev: true });
+  t.after(phone.close);
+
+  const eventually = async (predicate, why) => {
+    for (let i = 0; i < 80; i += 1) {
+      if (predicate()) return;
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    assert.fail(why);
+  };
+  await eventually(() => states.at(-1)?.userId === h.owner.id && webMessages.some((msg) => msg.type === 'state'), 'web and phone receive the initial shared state');
+  assert.equal(states.at(-1).workspaceName, workspace.name);
+  assert.equal(phone.claim({ scope: 'auth', summary: 'Phone authored claim', rationale: 'Integration test' }), true);
+  await eventually(() => webMessages.some((msg) => msg.team_claims?.some((c) => c.summary === 'Phone authored claim')), 'web sees phone claim');
+  await eventually(() => notices.some(({ message }) => message === 'Claim published to your workspace.'), 'phone receives claim acknowledgement');
+
+  web.send(JSON.stringify({ type: 'post_intent', user_id: h.owner.id, scope: 'api', summary: 'Web authored claim', rationale: '', timestamp: Date.now() }));
+  await eventually(() => states.at(-1)?.claims.some((c) => c.summary === 'Web authored claim'), 'phone sees browser claim');
+  assert.equal(phone.release('auth'), true);
+  await eventually(() => states.at(-1)?.claims.length === 1 && states.at(-1)?.claims[0].scope === 'api', 'phone sees its release');
+  await eventually(() => webMessages.filter((m) => m.type === 'state').at(-1)?.team_claims.length === 1, 'web sees phone release');
+
+  const rotated = await h.request('POST', `${base}/invite/regenerate`);
+  const { inviteCode } = await rotated.json();
+  assert.equal((await h.request('POST', '/api/workspaces/join', { user: h.member, body: { code: inviteCode } })).status, 200);
+  const { ticket: teammateTicket } = await (await h.request('GET', `${base}/live-ticket`, { user: h.member })).json();
+  const teammate = new WebSocket(wsBackendUrl, meshProtocols(teammateTicket));
+  t.after(() => teammate.terminate());
+  const teammateState = new Promise((resolve) => teammate.on('message', (raw) => {
+    if (JSON.parse(raw).type === 'state') resolve();
+  }));
+  await teammateState;
+  teammate.send(JSON.stringify({
+    type: 'post_intent', user_id: h.member.id, scope: 'api', summary: 'Teammate overlap', rationale: '', timestamp: Date.now(),
+  }));
+  await eventually(() => notices.some((item) => item.collision), 'phone surfaces a teammate collision');
+
+  assert.equal((await h.request('DELETE', pairingEndpoint)).status, 200);
+  assert.equal((await mint(token)).status, 401);
+});
