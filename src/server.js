@@ -1,6 +1,7 @@
 // src/server.js — single-process Node.js WebSocket server (PRD §3.1–3.4).
 // Deliberately NOT microservices: 30-hour budget, no infra overhead.
 import http from 'node:http';
+import { createMeshAuth, MESH_PROTOCOL } from '../interlock/server/meshAuth.js';
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
@@ -23,6 +24,7 @@ const DEMO_PAGE = path.join(ROOT_DIR, 'public', 'index.html');
 /** Best-effort send that never throws, regardless of socket state. */
 function safeSend(ws, obj) {
   if (!ws || ws.readyState !== WebSocket.OPEN) return;
+  if (ws.bufferedAmount > 1024 * 1024) return ws.terminate();
   try {
     ws.send(JSON.stringify(obj));
   } catch {
@@ -44,6 +46,9 @@ export function startServer(options = {}) {
     createRateLimiter({ capacity: RATE_CAPACITY, refillPerSec: RATE_REFILL_PER_SEC });
   const maxClients = options.maxClients ?? MAX_CLIENTS;
   const authToken = options.authToken ?? AUTH_TOKEN;
+  const production = options.production ?? process.env.NODE_ENV === 'production';
+  const meshAuth = createMeshAuth(options.meshTicketSecret ?? process.env.MESH_TICKET_SECRET);
+  if (production && !meshAuth) throw new Error('MESH_TICKET_SECRET is required for the production live mesh');
 
   const store = new ClaimStore({ snapshotPath, logger });
   const presence = options.presence ?? createPresence({ logger });
@@ -51,7 +56,7 @@ export function startServer(options = {}) {
   // Same process also serves the browser test bench + tiny JSON endpoints.
   const httpServer = http.createServer((req, res) => {
     const url = new URL(req.url, 'http://localhost');
-    if (req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
+    if (!production && req.method === 'GET' && (url.pathname === '/' || url.pathname === '/index.html')) {
       try {
         res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
         res.end(readFileSync(DEMO_PAGE));
@@ -63,7 +68,7 @@ export function startServer(options = {}) {
     }
     if (req.method === 'GET' && url.pathname === '/health') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      res.end(JSON.stringify({ ok: true, uptime_s: Math.round(process.uptime()), active_claims: store.claimCount() }));
+      res.end(JSON.stringify({ ok: true, uptime_s: Math.round(process.uptime()), ...(!production && { active_claims: store.claimCount() }) }));
       return;
     }
     if (req.method === 'GET' && url.pathname === '/config') {
@@ -71,7 +76,7 @@ export function startServer(options = {}) {
       res.end(JSON.stringify({ scopes, claim_ttl_ms: claimTtlMs, ws_path: WS_PATH }));
       return;
     }
-    if (req.method === 'GET' && url.pathname === '/stats') {
+    if (!production && req.method === 'GET' && url.pathname === '/stats') {
       metrics.setGauge('active_claims', store.claimCount());
       metrics.setGauge('connected_clients', wss.clients.size);
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -82,7 +87,16 @@ export function startServer(options = {}) {
     res.end('not found');
   });
 
-  const wss = new WebSocketServer({ server: httpServer, path: WS_PATH });
+  const wss = new WebSocketServer({
+    server: httpServer,
+    path: WS_PATH,
+    maxPayload: MAX_MESSAGE_BYTES,
+    handleProtocols: (protocols) => meshAuth ? MESH_PROTOCOL : protocols.values().next().value,
+    verifyClient: meshAuth ? ({ req }) => {
+      req.meshIdentity = meshAuth.fromProtocols(req.headers['sec-websocket-protocol']);
+      return Boolean(req.meshIdentity);
+    } : undefined,
+  });
 
   /** "team::user" → Set of live sockets (multi-device friendly) */
   const byUser = new Map();
@@ -121,8 +135,14 @@ export function startServer(options = {}) {
     if (set.size === 0) byUser.delete(key);
   };
 
+  const notifyClaimsChanged = (teamId) => {
+    for (const ws of wss.clients) {
+      if (ws.meshSession?.teamId === teamId) safeSend(ws, { type: 'claims_changed' });
+    }
+  };
+
   const deps = {
-    store, sendToUser, register, scopeSet, scopes, now: () => Date.now(), logger,
+    store, sendToUser, notifyClaimsChanged, register, scopeSet, scopes, now: () => Date.now(), logger,
     presence, overlap: SCOPES_OPEN,
   };
 
@@ -161,7 +181,7 @@ export function startServer(options = {}) {
     const url = new URL(req.url, 'http://localhost');
 
     // Shared-secret auth (optional): ?token=… — enforced at the door.
-    if (authToken) {
+    if (!meshAuth && authToken) {
       const supplied = url.searchParams.get('token') ?? '';
       if (supplied !== authToken) {
         metrics.inc('ws_rejected_total', 1, { reason: 'bad_token' });
@@ -179,6 +199,7 @@ export function startServer(options = {}) {
 
     const session = { ws, userId: null, teamId: null, identified: false, metrics };
     session.send = (obj) => safeSend(ws, obj);
+    ws.meshSession = session;
 
     ws.isAlive = true;
     ws.on('pong', () => {
@@ -186,8 +207,11 @@ export function startServer(options = {}) {
     });
 
     // Identity via query params (preferred). A `hello` message also works.
-    const qUserId = url.searchParams.get('user_id');
-    const qTeamId = url.searchParams.get('team_id');
+    const qUserId = req.meshIdentity?.userId ?? url.searchParams.get('user_id');
+    const qTeamId = req.meshIdentity?.teamId ?? url.searchParams.get('team_id');
+    const expiryTimer = req.meshIdentity
+      ? setTimeout(() => ws.close(4001, 'mesh lease expired'), Math.max(0, req.meshIdentity.expiresAt - Date.now()))
+      : null;
     const qClient = url.searchParams.get('client');
     if (qUserId && qTeamId) {
       if (!ID_PATTERN.test(qUserId) || !ID_PATTERN.test(qTeamId)) {
@@ -246,6 +270,7 @@ export function startServer(options = {}) {
     // live in the store keyed by identity, so a reconnect finds everything.
     // Presence DOES drop — but only when this was the user's last live socket.
     ws.on('close', () => {
+      clearTimeout(expiryTimer);
       if (session.identified) {
         unregister(session);
         if (!byUser.has(keyOf(session.teamId, session.userId))) {
@@ -280,11 +305,14 @@ export function startServer(options = {}) {
   let ttlTimer = null;
   if (claimTtlMs > 0) {
     ttlTimer = setInterval(() => {
+      const changed = new Set();
       for (const e of store.pruneExpired(claimTtlMs)) {
+        changed.add(e.teamId);
         sendToUser(e.teamId, e.user_id, {
           type: 'claim_expired', scope: e.scope, user_id: e.user_id, expired_at: e.expiredAt,
         });
       }
+      for (const teamId of changed) notifyClaimsChanged(teamId);
     }, Math.min(60_000, Math.max(1_000, Math.floor(claimTtlMs / 4))));
   }
 
@@ -300,7 +328,8 @@ export function startServer(options = {}) {
       logger.log?.(`[server] live-interrupt backend → ws://${host === '0.0.0.0' ? 'localhost' : host}:${actualPort}${WS_PATH}`);
       logger.log?.(`[server] snapshot → ${snapshotPath}`);
       logger.log?.(`[server] scopes (closed enum): ${scopes.join(', ')}`);
-      if (authToken) logger.log?.('[server] auth: shared token REQUIRED (?token=…)');
+      if (meshAuth) logger.log?.('[server] auth: signed workspace tickets required');
+      else if (authToken) logger.log?.('[server] auth: shared token REQUIRED (?token=…)');
       else logger.log?.('[server] auth: open (set AUTH_TOKEN to lock down)');
       resolve({
         port: actualPort,
@@ -339,8 +368,8 @@ export function startServer(options = {}) {
 // ── run directly: `node src/server.js` ────────────────────────────────────
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const handle = await startServer();
-  console.log(`[server] test bench → http://localhost:${handle.port}/  (open on two phones/tabs)`);
-  console.log(`[server] stats → http://localhost:${handle.port}/stats`);
+  if (process.env.NODE_ENV !== 'production') console.log(`[server] test bench → http://localhost:${handle.port}/  (open on two phones/tabs)`);
+  if (process.env.NODE_ENV !== 'production') console.log(`[server] stats → http://localhost:${handle.port}/stats`);
 
   // Last line of defense: snapshot to disk, then exit non-zero. A supervisor
   // (pm2/systemd/nssm) restarts us; the snapshot means zero lost claims.

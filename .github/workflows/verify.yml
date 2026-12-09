@@ -1,0 +1,38 @@
+name: Verify Interlock
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            interlock/package-lock.json
+      - run: npm ci
+      - run: npm ci
+        working-directory: interlock
+      - run: npm test
+      - run: npm test
+        working-directory: interlock
+      - run: npm run lint
+        working-directory: interlock
+      - run: npm run build
+        working-directory: interlock
+      - run: npm run smoke
+        working-directory: interlock
+      - run: npm run smoke -- --expect-unavailable
+        working-directory: interlock
+        env:
+          NODE_ENV: production

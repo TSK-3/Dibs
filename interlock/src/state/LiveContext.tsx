@@ -89,14 +89,6 @@ const clock = () => {
   return `${now.toTimeString().slice(0, 8)}.${ms}`;
 };
 
-/** The backend's ID_PATTERN: 1-64 chars, letters/digits/._- , starting alphanumeric. */
-const sanitizeLiveUserId = (user: AuthUser): string => {
-  const base = (user.username ?? '').trim();
-  const candidate = base || `${user.provider.slice(0, 1)}-${user.id.replace(/^usr_/, '').slice(0, 8)}`;
-  const cleaned = candidate.replace(/[^a-zA-Z0-9._-]/g, '').replace(/^[._-]+/, '');
-  return cleaned && /^[a-zA-Z0-9]/.test(cleaned) ? cleaned.slice(0, 64) : `u-${user.id.replace(/^usr_/, '').slice(0, 8)}`;
-};
-
 const LiveContext = createContext<LiveContextValue | null>(null);
 
 export const LiveProvider: React.FC<{ user: AuthUser; children: React.ReactNode }> = ({ user, children }) => {
@@ -109,7 +101,7 @@ export const LiveProvider: React.FC<{ user: AuthUser; children: React.ReactNode 
   const [stats, setStats] = useState<LiveStats | null>(null);
   const [interrupt, setInterrupt] = useState<LiveInterrupt | null>(null);
 
-  const userId = useMemo(() => sanitizeLiveUserId(user), [user]);
+  const userId = user.id;
 
   const pushTrace = useCallback((message: LiveMessage) => {
     const type = typeof message?.type === 'string' ? message.type : 'message';
@@ -146,7 +138,25 @@ export const LiveProvider: React.FC<{ user: AuthUser; children: React.ReactNode 
     }
 
     setStatus('connecting');
-    const client = new LiveClient({ userId, teamId: activeWorkspace.id, client: 'web-console', url: LIVE_WS_URL });
+    const workspaceId = activeWorkspace.id;
+    setRoster([]);
+    setClaims([]);
+    setTrace([]);
+    const client = new LiveClient({
+      userId, teamId: workspaceId, client: 'web-console', url: LIVE_WS_URL,
+      getTicket: async (signal) => {
+        const response = await fetch(`/api/workspaces/${encodeURIComponent(workspaceId)}/live-ticket`, {
+          signal: AbortSignal.any([signal, AbortSignal.timeout(8_000)]), cache: 'no-store',
+          credentials: 'same-origin',
+        });
+        if (!response.ok) throw new Error('Live ticket unavailable');
+        const result = await response.json();
+        if (result.userId !== userId || (result.ticket !== null && typeof result.ticket !== 'string')) {
+          throw new Error('Invalid live ticket response');
+        }
+        return result.ticket;
+      },
+    });
     clientRef.current = client;
     setInterrupt(null);
 
@@ -184,9 +194,7 @@ export const LiveProvider: React.FC<{ user: AuthUser; children: React.ReactNode 
           /* notifications are best-effort; the overlay always shows */
         }
       }),
-      client.on('ack', () => client.send({ type: 'request_state' })),
-      client.on('complete_ack', () => client.send({ type: 'request_state' })),
-      client.on('claim_expired', () => client.send({ type: 'request_state' })),
+      client.on('claims_changed', () => client.send({ type: 'request_state' })),
     ];
     client.connect();
 

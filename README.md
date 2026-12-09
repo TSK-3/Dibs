@@ -19,15 +19,15 @@ Three independently runnable components:
 
 ## Quick start (web console, end to end)
 
-Requirements: **Node.js 18.17+** (21+ for the agent CLI's global `WebSocket`).
+Requirements: **Node.js 24 LTS** for the full stack and CI.
 
 ```bash
 # 1. Backend
-npm install
+npm ci
 
 # 2. Web console (starts identity service :8787, Vite app :3000, backend :8090)
 cd interlock
-npm install
+npm ci
 npm run dev:full
 ```
 
@@ -48,7 +48,7 @@ all real protocol traffic, no mocks.
 ## Backend quick start (standalone)
 
 ```bash
-npm install
+npm ci
 npm start        # ws://localhost:8080/ws + browser test bench at /
 npm test         # integration, lifecycle, and hardening tests
 npm run demo     # narrated end-to-end demonstration
@@ -133,6 +133,13 @@ All settings are optional environment variables (see [`.env.example`](.env.examp
 | `PING_INTERVAL_MS` | `30000` | Socket health-check interval in milliseconds. |
 | `LOG_LEVEL` / `LOG_JSON` | `info` / off | Logging configuration. |
 
+A public production mesh requires `NODE_ENV=production` and a shared
+`MESH_TICKET_SECRET` (32+ characters) on both the identity service and mesh.
+The console obtains short-lived, workspace-bound tickets and the HTTP MCP
+relay signs its own tickets after checking pairing credentials. Legacy direct
+WebSocket clients and the mobile demo are development-only in this release.
+See the deployment guide before exposing the mesh.
+
 Web-console configuration (OAuth, sessions, Vercel deployment) is documented in
 [`interlock/README.md`](interlock/README.md) and [`interlock/DEPLOY.md`](interlock/DEPLOY.md).
 
@@ -177,7 +184,7 @@ public/index.html       Browser-based test bench
 | `/config` | Active non-secret configuration and scopes. |
 | `/stats` | Runtime counters and gauges. |
 
-For deployments outside a trusted network, configure `AUTH_TOKEN` and use a secure WebSocket endpoint (`wss://`).
+Keep the demo listener on a trusted network. A public deployment must use signed mesh tickets and secure WebSockets (`wss://`).
 
 ## Contributing
 

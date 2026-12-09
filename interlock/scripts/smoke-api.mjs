@@ -19,11 +19,15 @@ server.listen(0, '127.0.0.1', async () => {
   };
 
   try {
-    await probe('/api/health', 200);
-    await probe('/api/auth/providers', 200);
-    // Unauthenticated workspace access must be JSON 401 — never the SPA shell.
-    await probe('/api/workspaces', 401);
-    await probe('/api/does-not-exist', 404);
+    if (process.argv.includes('--expect-unavailable')) {
+      await probe('/api/health', 503);
+    } else {
+      await probe('/api/health', 200);
+      await probe('/api/auth/providers', 200);
+      // Unauthenticated workspace access must be JSON 401 — never the SPA shell.
+      await probe('/api/workspaces', 401);
+      await probe('/api/does-not-exist', 404);
+    }
   } catch (err) {
     failures.push(String(err?.stack ?? err));
   }
@@ -33,6 +37,6 @@ server.listen(0, '127.0.0.1', async () => {
       console.error(`\n[smoke] ${failures.length} failure(s):\n  - ${failures.join('\n  - ')}`);
       process.exit(1);
     }
-    console.log('\n[smoke] api entry healthy — safe to deploy');
+    console.log('\n[smoke] expected API responses verified');
   });
 });

@@ -9,16 +9,16 @@ const TABLE_SQL = `
   )
 `;
 
-export function postgresBackendFromEnv(env = process.env, { logger = console } = {}) {
+export function postgresBackendFromEnv(env = process.env, { logger = console, strict = false } = {}) {
   const rawConnectionString = env.POSTGRES_URL_NON_POOLING || env.POSTGRES_URL || env.POSTGRES_PRISMA_URL;
   const connectionString = typeof rawConnectionString === 'string'
     ? rawConnectionString.replace(/([?&])sslmode=[^&]*/i, '$1').replace(/[?&]$/, '')
     : rawConnectionString;
   if (typeof connectionString !== 'string' || !connectionString.trim()) return null;
-  return createPostgresBackend({ connectionString: connectionString.trim(), logger });
+  return createPostgresBackend({ connectionString: connectionString.trim(), logger, strict });
 }
 
-export function createPostgresBackend({ connectionString, logger = console, pool: suppliedPool } = {}) {
+export function createPostgresBackend({ connectionString, logger = console, pool: suppliedPool, strict = false } = {}) {
   if (!connectionString) throw new Error('a PostgreSQL connection string is required');
   const pool = suppliedPool ?? new Pool({
     connectionString,
@@ -47,6 +47,7 @@ export function createPostgresBackend({ connectionString, logger = console, pool
         const result = await pool.query('select snapshot from interlock_snapshots where name = $1', [name]);
         return result.rows[0]?.snapshot ?? null;
       } catch (error) {
+        if (strict) throw error;
         logger.warn?.(`[postgres-store] load(${name}) failed: ${error?.message ?? error}`);
         return null;
       }

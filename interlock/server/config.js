@@ -128,6 +128,7 @@ export function loadConfig(overrides = {}) {
     pairingFile: PAIRING_FILE,
     wsBackendUrl: WS_BACKEND_URL,
     mcpTimeoutMs: MCP_TIMEOUT_MS,
+    meshTicketSecret: process.env.MESH_TICKET_SECRET,
     mcpPublicUrl: MCP_PUBLIC_URL,
     trustProxy: TRUST_PROXY,
     serveStatic: SERVE_STATIC,

@@ -10,13 +10,16 @@ import { createApp } from './app.js';
 import { createLogger } from './logger.js';
 import { UserStore } from './users.js';
 import { createSessionCodec } from './session.js';
+import { createMeshAuth, meshProtocols } from './meshAuth.js';
+import WebSocket from 'ws';
+import { startServer } from '../../src/server.js';
 import { WorkspaceStore } from './workspaces.js';
 import { PairingStore, generatePairingToken, hashPairingToken } from './pairing.js';
 
 const SILENT = createLogger({ level: 'error', sink: { log() {}, info() {}, warn() {}, error() {} } });
 const SESSION_SECRET = 'test-secret'.padEnd(48, 'x');
 
-async function harness() {
+async function harness({ meshTicketSecret, wsBackendUrl } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'interlock-pairing-'));
   const users = new UserStore({ logger: SILENT, encryptionKey: SESSION_SECRET });
   const owner = users.upsertFromProfile({
@@ -67,13 +70,15 @@ async function harness() {
       cookieSecure: false,
       rateMax: 10_000,
       mcpPublicUrl: 'http://localhost:8787/mcp',
+      meshTicketSecret,
+      ...(wsBackendUrl ? { wsBackendUrl } : {}),
     },
     env: {},
     sessionSecret: SESSION_SECRET,
     users,
     workspaces,
     pairings,
-    mcpRelay,
+    ...(wsBackendUrl ? {} : { mcpRelay }),
     fetchImpl: () => { throw new Error('no provider fetch expected'); },
     logger: SILENT,
   });
@@ -374,3 +379,66 @@ test('a pairing whose workspace is deleted is refused even though the token itse
   }
 });
 
+
+test('live tickets are uncached and only issued to authenticated workspace members', async (t) => {
+  const meshTicketSecret = SESSION_SECRET + '-separate-mesh-key';
+  const h = await harness({ meshTicketSecret });
+  t.after(h.close);
+  const workspace = await h.createWorkspace();
+  const endpoint = `/api/workspaces/${workspace.id}/live-ticket`;
+  assert.equal((await h.request('GET', endpoint, { user: null })).status, 401);
+  assert.equal((await h.request('GET', endpoint, { user: h.outsider })).status, 404);
+  const result = await h.request('GET', endpoint, { user: h.owner });
+  assert.equal(result.status, 200);
+  assert.equal(result.headers.get('cache-control'), 'no-store');
+  const { ticket, userId } = await result.json();
+  assert.equal(userId, h.owner.id);
+  const claims = createMeshAuth(meshTicketSecret).fromProtocols(meshProtocols(ticket).join(', '));
+  assert.equal(claims.userId, h.owner.id);
+  assert.equal(claims.teamId, workspace.id);
+});
+
+test('authenticated MCP and browser share the production mesh and see claim changes', { timeout: 8_000 }, async (t) => {
+  const meshTicketSecret = SESSION_SECRET + '-separate-mesh-key';
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'interlock-flow-'));
+  const mesh = await startServer({
+    port: 0, host: '127.0.0.1', production: true, meshTicketSecret,
+    snapshotPath: path.join(dir, 'mesh.json'), logger: SILENT,
+  });
+  const wsBackendUrl = `ws://127.0.0.1:${mesh.port}/ws`;
+  const h = await harness({ meshTicketSecret, wsBackendUrl });
+  t.after(h.close);
+  const workspace = await h.createWorkspace();
+  const prefix = `/api/workspaces/${workspace.id}`;
+  const { ticket } = await (await h.request('GET', `${prefix}/live-ticket`)).json();
+  const { token } = await (await h.request('GET', `${prefix}/pairing`)).json();
+  const socket = new WebSocket(wsBackendUrl, meshProtocols(ticket));
+  t.after(async () => {
+    socket.terminate();
+    await mesh.close();
+    fs.rmSync(dir, { force: true, recursive: true });
+  });
+  const nextState = (testState) => new Promise((resolve) => {
+    const receive = (raw) => {
+      const event = JSON.parse(raw);
+      if (event.type === 'claims_changed') socket.send(JSON.stringify({ type: 'request_state' }));
+      if (event.type !== 'state' || !testState(event)) return;
+      socket.off('message', receive);
+      resolve(event);
+    };
+    socket.on('message', receive);
+  });
+  await nextState((state) => state.your_claims.length === 0);
+  const claimed = nextState((state) => state.your_claims.some((claim) => claim.scope === 'auth'));
+  const requestTool = (id, name, args) => h.mcpPost({
+    jsonrpc: '2.0', id, method: 'tools/call', params: { name, arguments: args },
+  }, token);
+  const posted = await requestTool(1, 'post_intent', { scopes: ['auth'], summary: 'Release check', rationale: 'Verify state' });
+  assert.equal(posted.status, 200);
+  assert.equal(JSON.parse((await posted.json()).result.content[0].text).status, 'claimed');
+  assert.equal((await claimed).team_claims[0].user_id, h.owner.id);
+  const released = nextState((state) => !state.team_claims.length);
+  const done = await requestTool(2, 'complete_intent', { scopes: ['auth'] });
+  assert.equal(JSON.parse((await done.json()).result.content[0].text).status, 'released');
+  await released;
+});

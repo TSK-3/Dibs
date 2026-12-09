@@ -207,7 +207,8 @@ function handlePostIntent(session, msg, deps) {
   if (conflicts.length > 0) session.metrics?.inc('conflicts_detected_total');
 
   if (conflicts.length === 0) {
-    return session.send({ type: 'ack', status: 'claimed', scope });
+    session.send({ type: 'ack', status: 'claimed', scope });
+    return deps.notifyClaimsChanged?.(teamId);
   }
 
   // Conflict (PRD §3.3): BOTH sides get an interrupt, same schema.
@@ -221,6 +222,7 @@ function handlePostIntent(session, msg, deps) {
   for (const holder of conflicts) {
     session.send(interruptForPoster({ holderId: holder.user_id, holderSummary: holder.claim.summary, scope }));
   }
+  deps.notifyClaimsChanged?.(teamId);
 }
 
 function handleCompleteIntent(session, msg, deps) {
@@ -231,7 +233,8 @@ function handleCompleteIntent(session, msg, deps) {
   const scope = normalizeScope(msg.scope);
   if (!checkScope(session, { ...msg, scope }, scopeSet)) return;
   const removed = store.removeClaim(session.teamId, msg.user_id, scope);
-  return session.send({ type: 'complete_ack', status: removed ? 'released' : 'not_found', scope });
+  session.send({ type: 'complete_ack', status: removed ? 'released' : 'not_found', scope });
+  if (removed) deps.notifyClaimsChanged?.(session.teamId);
 }
 
 function handleCheckIntent(session, msg, deps) {

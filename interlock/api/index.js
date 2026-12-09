@@ -7,8 +7,8 @@
 // (Redis REST) is configured via env, the user directory and workspaces are
 // preloaded once per instance and every mutation is mirrored back, so
 // sessions, teams, and invite codes survive cold starts and work across
-// instances. Without it the app falls back to the local file-backed stores,
-// which is fine for `vercel dev` but does NOT persist across instances.
+// instances. Local file fallback is development-only; production requires
+// durable storage.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -29,30 +29,19 @@ const { PairingStore } = await import('../server/pairing.js');
 const { cloudBackendFromEnv } = await import('../server/cloudStore.js');
 const { postgresBackendFromEnv } = await import('../server/postgresStore.js');
 
-// One boot per instance; a warm function reuses the app across invocations.
-let cachedApp = null;
+// Concurrent requests on the same cold instance share its initialization.
+let appPromise;
 
-async function getApp() {
-  if (cachedApp) return cachedApp;
-
+async function bootstrap() {
   const config = loadConfig();
   const logger = createLogger({ level: config.logLevel, json: config.logJson });
-
-  // Production refuses to boot without SESSION_SECRET — surface that as a
-  // clean 503 from every request instead of an unhandled rejection.
-  let sessionSecret;
-  try {
-    sessionSecret = resolveSessionSecret({ logger, production: config.production, filePath: config.sessionSecretFile });
-  } catch (err) {
-    logger.error(`[auth] cannot start: ${err.message}`);
-    cachedApp = (req, res) =>
-      res.status(503).json({ ok: false, error: 'server_error', detail: 'identity service not configured — set SESSION_SECRET (see DEPLOY.md)' });
-    return cachedApp;
-  }
+  const sessionSecret = resolveSessionSecret({ logger, production: config.production, filePath: config.sessionSecretFile });
 
   const options = { config, logger, sessionSecret };
 
-  const cloud = postgresBackendFromEnv(process.env, { logger }) ?? cloudBackendFromEnv(process.env, { logger });
+  const adapterOptions = { logger, strict: config.production };
+  const cloud = postgresBackendFromEnv(process.env, adapterOptions) ?? cloudBackendFromEnv(process.env, adapterOptions);
+  if (!cloud && config.production) throw new Error('Durable identity storage is required in production');
   if (cloud) {
     logger.log(`[auth] durable storage: ${cloud.kind} — preloading users + workspaces + pairings`);
     const [usersSnapshot, workspacesSnapshot, pairingsSnapshot] = await Promise.all([
@@ -80,15 +69,18 @@ async function getApp() {
       initialSnapshot: pairingsSnapshot,
       remoteSave: (snapshot) => cloud.save('pairings', snapshot),
     });
-  } else if (config.production) {
-    logger.warn(
-      '[auth] no durable storage configured — users and workspaces live in this instance only and reset on cold start. ' +
-        'Set UPSTASH_REDIS_REST_URL + UPSTASH_REDIS_REST_TOKEN so team create/join works across instances (see DEPLOY.md).',
-    );
   }
 
-  cachedApp = createApp(options);
-  return cachedApp;
+  return createApp(options);
+}
+
+function getApp() {
+  appPromise ??= bootstrap().catch((error) => {
+    // Transient database outages must not poison the warm function.
+    appPromise = undefined;
+    throw error;
+  });
+  return appPromise;
 }
 
 export default async function handler(req, res) {
@@ -98,6 +90,9 @@ export default async function handler(req, res) {
   } catch (err) {
     // A cold-start failure must never become an unhandled rejection.
     console.error('[auth] request bootstrap failed:', err?.stack ?? err);
-    if (!res.headersSent) res.status(500).json({ ok: false, error: 'server_error' });
+    if (!res.headersSent) {
+      res.writeHead(503, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      res.end(JSON.stringify({ ok: false, error: 'identity_unavailable' }));
+    }
   }
 }

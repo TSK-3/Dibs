@@ -13,6 +13,7 @@ export interface LiveClientOptions {
   client?: string;
   /** Override the ws(s):// URL; default derives from window.location (/ws). */
   url?: string;
+  getTicket?: (signal: AbortSignal) => Promise<string | null>;
 }
 
 const MAX_BACKOFF_MS = 30_000;
@@ -20,6 +21,7 @@ const BASE_BACKOFF_MS = 1_000;
 
 export class LiveClient {
   private ws: WebSocket | null = null;
+  private pending: AbortController | null = null;
   private handlers = new Map<string, Set<LiveEventHandler>>();
   private reconnectAttempts = 0;
   private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
@@ -36,12 +38,14 @@ export class LiveClient {
 
   connect(): void {
     this.closedByUser = false;
-    if (this.ws) return;
-    this.open();
+    if (this.ws || this.pending) return;
+    void this.open();
   }
 
   close(): void {
     this.closedByUser = true;
+    this.pending?.abort();
+    this.pending = null;
     if (this.reconnectTimer) {
       clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
@@ -90,13 +94,23 @@ export class LiveClient {
     return `${protocol}//${window.location.host}/ws?${params.toString()}`;
   }
 
-  private open(): void {
+  private async open(): Promise<void> {
+    const attempt = new AbortController();
+    this.pending = attempt;
     let socket: WebSocket;
     try {
-      socket = new WebSocket(this.url());
+      const ticket = await this.options.getTicket?.(attempt.signal);
+      if (attempt.signal.aborted) return;
+      // The short-lived ticket travels in the upgrade header, not the URL.
+      socket = new WebSocket(this.url(), ticket ? ['interlock.v1', `il-ticket.${ticket}`] : undefined);
     } catch {
-      this.scheduleReconnect();
+      if (!attempt.signal.aborted) {
+        this.emit('close', { type: 'close' });
+        this.scheduleReconnect();
+      }
       return;
+    } finally {
+      if (this.pending === attempt) this.pending = null;
     }
     this.ws = socket;
 
@@ -116,6 +130,7 @@ export class LiveClient {
       if (message?.type) this.emit(message.type, message);
     };
     socket.onclose = () => {
+      if (this.ws !== socket) return;
       this.ws = null;
       this.emit('close', { type: 'close' });
       if (!this.closedByUser) this.scheduleReconnect();

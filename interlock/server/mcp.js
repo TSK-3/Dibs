@@ -12,6 +12,7 @@
 // with the identity resolved from the token, so conflicts still interrupt the
 // team exactly as they do for console agents.
 import { Router } from 'express';
+import { meshProtocols } from './meshAuth.js';
 
 export const MCP_SERVER_INFO = { name: 'interlock-mcp', version: '1.0.0' };
 export const MCP_PROTOCOL_VERSION = '2024-11-05';
@@ -125,14 +126,14 @@ const toolText = (payload, isError = false) => ({
  * same ?user_id=&team_id= contract every other client uses. One connection per
  * tool call keeps the MCP surface stateless — no shared mutable session.
  */
-async function relayToBackend({ backendUrl, identity, message, responseTypes, timeoutMs, log }) {
+async function relayToBackend({ backendUrl, identity, message, responseTypes, timeoutMs, log, meshAuth }) {
   const { default: WebSocket } = await import('ws'); // resolved lazily — the identity service itself never holds WS server state
   const url = new URL(backendUrl);
   url.searchParams.set('user_id', identity.userId);
   url.searchParams.set('team_id', identity.teamId);
   url.searchParams.set('client', 'mcp-agent');
   return new Promise((resolve, reject) => {
-    const sock = new WebSocket(url.toString());
+    const sock = new WebSocket(url.toString(), meshAuth ? meshProtocols(meshAuth.issue(identity)) : []);
     const timer = setTimeout(() => {
       try { sock.terminate(); } catch { /* ignore */ }
       reject(new Error(`no response from the live backend within ${timeoutMs}ms`));
@@ -160,9 +161,11 @@ async function relayToBackend({ backendUrl, identity, message, responseTypes, ti
 }
 
 /** Default backend relay (overridable in tests). */
-export function createBackendRelay({ backendUrl, timeoutMs = 5000, logger = console } = {}) {
-  return async ({ identity, message, responseTypes }) =>
-    relayToBackend({ backendUrl, identity, message, responseTypes, timeoutMs, log: logger });
+export function createBackendRelay({ backendUrl, timeoutMs = 5000, logger = console, meshAuth, requireMeshAuth } = {}) {
+  return async ({ identity, message, responseTypes }) => {
+    if (requireMeshAuth && !meshAuth) throw new Error('live mesh is not configured');
+    return relayToBackend({ backendUrl, identity, message, responseTypes, timeoutMs, log: logger, meshAuth });
+  };
 }
 
 /** The JSON-RPC method dispatcher for one authenticated request. */

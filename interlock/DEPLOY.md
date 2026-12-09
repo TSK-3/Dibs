@@ -13,11 +13,14 @@ everyone out (`unknown_identity`) and lose every team.
 ## 0. Push and verify locally
 
 ```bash
-git add -A && git commit -m "Prepare Vercel deployment" && git push origin webintegration
+npm ci
+npm test
 cd interlock
+npm ci
 npm test          # all green — includes the cross-instance team create/join test
 npm run lint      # tsc --noEmit
 npm run build     # vite build → dist/
+npm run smoke     # Vercel entry-point HTTP responses
 ```
 
 ## 1. Create the Vercel project
@@ -44,7 +47,8 @@ Project → Settings → Environment Variables (scope: **Production**):
 | `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` | from Upstash (step 3) | Durable storage for users + teams + pairing tokens. **Required for agent pairing to survive cold starts.** |
 | `WS_BACKEND_URL` | `wss://<live-mesh-host>/ws` | Where the MCP endpoint relays tool calls (step 7). Unset = `ws://127.0.0.1:8080/ws` (local only) — on Vercel the relay fails until this is set. |
 | `MCP_PUBLIC_URL` *(optional)* | `https://your-domain.com/mcp` | Override the URL shown in the paste-ready config block. Defaults to `$AUTH_PUBLIC_URL/mcp` (or `https://$VERCEL_URL/mcp` on previews). |
-| `VITE_LIVE_WS_URL` *(optional)* | `wss://…` | Live mesh hosted elsewhere (step 5). |
+| `VITE_LIVE_WS_URL` | `wss://…` | Browser address for the live mesh (step 7). |
+| `MESH_TICKET_SECRET` | Separate secret, `openssl rand -hex 32` | Required for the live mesh; set the same value on the identity service and mesh. Never expose it as a Vite variable. |
 
 Notes:
 
@@ -68,7 +72,7 @@ Marketplace → Upstash Redis — it fills both env vars in automatically), or:
    variables.
 3. Redeploy. The function log should print:
    `[auth] durable storage: upstash-rest — preloading users + workspaces + pairings`.
-   Without it you'll see the "no durable storage" warning instead.
+   Without durable storage, production responds with HTTP 503 instead of serving an empty identity store.
 
 Consistency note (fine at demo scale, documented on purpose): every mutation
 writes the writing instance's full snapshot; simultaneous writes from two
@@ -122,8 +126,16 @@ root `src/server.js` backend needs a host that can (Render, Railway, Fly).
 
 - **Skip it for launch** — the console detects the missing socket and shows the
   Fleet Dashboard offline; team create/join is plain HTTP and unaffected.
-- **Host it** — deploy the repo root as a Node service (`npm start`, it honors
-  `$PORT`), then set `VITE_LIVE_WS_URL=wss://<host>/ws` in Vercel and rebuild.
+- **Host it** — deploy the repo root as one Node.js 24 service (`npm start`,
+  honoring `$PORT`). Set `NODE_ENV=production` and `MESH_TICKET_SECRET`. Put the
+  claims snapshot on a persistent volume and terminate TLS at a trusted proxy
+  that passes WebSocket upgrades. Do not log WebSocket protocol headers.
+- Set matching `MESH_TICKET_SECRET`, `WS_BACKEND_URL` and `VITE_LIVE_WS_URL` on
+  the identity/console deployment and rebuild. Confirm unsigned connections are
+  refused and a signed-in workspace member can see an agent post and release.
+- Ticket leases last at most five minutes. On reconnect, the console gets a new
+  ticket. The mesh does not offer instant revocation of an already-issued lease.
+  Direct demo/mobile clients do not yet support this authenticated path.
 
 ## 8. Agent pairing (MCP) on Vercel
 
@@ -147,6 +159,15 @@ For it to work end to end:
    tokens at rest, and a new secret makes every stored token unreadable
    (resolution fails closed → 401s until users regenerate).
 
+To use the Codex CLI, set `INTERLOCK_PAIRING_TOKEN` in the environment that
+launches Codex to the token shown in Pair Agent (do not commit it), then register
+the HTTP endpoint:
+
+```sh
+codex mcp add interlock --url https://your-domain.com/mcp --bearer-token-env-var INTERLOCK_PAIRING_TOKEN
+codex mcp get interlock
+```
+
 Paste-ready URL rules:
 
 - Production + custom domain → `https://your-domain.com/mcp` (the default from
@@ -166,6 +187,20 @@ Consistency notes (same last-write-wins family as teams, fine at demo scale):
   if an agent must lose access that second.
 - Resolve is read-only against remote storage, so agent traffic can never
   clobber a concurrent rotation.
+
+## Release gates
+
+Treat this as a staging candidate. Before an external multi-user launch:
+
+- Verify real Google and GitHub sign-in, cross-account workspace creation/join,
+  paired-agent post/check/complete, and safe restart/restore on staging.
+- Replace snapshot mirroring with transactional multi-instance identity,
+  workspace and pairing storage. An acknowledged write or immediate token
+  revocation is not guaranteed under the existing warm-instance model.
+- Add authenticated mobile pairing and test on actual Android/iOS devices
+  before advertising mobile support for the public mesh.
+- Use one live-mesh process until shared claims, presence and snapshot recovery
+  are designed for multiple replicas.
 
 ## Troubleshooting
 

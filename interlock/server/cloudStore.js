@@ -23,15 +23,16 @@ export const CLOUD_KEY_PREFIX = 'interlock:v1:';
  * when durable storage is off (local file mode). Partial configuration is
  * treated as a mistake, not a silent fallback.
  */
-export function cloudBackendFromEnv(env = process.env, { logger = console, fetchImpl } = {}) {
+export function cloudBackendFromEnv(env = process.env, { logger = console, fetchImpl, strict = false } = {}) {
   const url = typeof env.UPSTASH_REDIS_REST_URL === 'string' ? env.UPSTASH_REDIS_REST_URL.trim() : '';
   const token = typeof env.UPSTASH_REDIS_REST_TOKEN === 'string' ? env.UPSTASH_REDIS_REST_TOKEN.trim() : '';
   if (!url && !token) return null;
   if (!url || !token) {
+    if (strict) throw new Error('Set both Upstash REST credentials');
     logger.warn?.('[cloud-store] UPSTASH_REDIS_REST_URL and UPSTASH_REDIS_REST_TOKEN must be set together — durable storage disabled');
     return null;
   }
-  return createUpstashRestBackend({ url: url.replace(/\/+$/, ''), token, logger, fetchImpl });
+  return createUpstashRestBackend({ url: url.replace(/\/+$/, ''), token, logger, fetchImpl, strict });
 }
 
 /** Upstash REST adapter: one POST per command, body is a command array. */
@@ -41,6 +42,7 @@ export function createUpstashRestBackend({
   logger = console,
   fetchImpl = fetch,
   timeoutMs = 750,
+  strict = false,
 } = {}) {
   if (!/^https:\/\/[\w.-]+/.test(url)) throw new Error('the Upstash REST URL must be an https:// URL');
   if (!token) throw new Error('the Upstash REST token is required');
@@ -82,14 +84,17 @@ export function createUpstashRestBackend({
     async load(name) {
       try {
         const raw = await command(['GET', keyFor(name)]);
+        if (strict && raw !== null && typeof raw !== 'string') throw new Error('Invalid Upstash snapshot');
         if (typeof raw !== 'string' || !raw) return null;
         try {
           return JSON.parse(raw);
         } catch (err) {
+          if (strict) throw err;
           logger.warn?.(`[cloud-store] ${name} snapshot unreadable (${err.message}) — starting empty`);
           return null;
         }
       } catch (err) {
+        if (strict) throw err;
         logger.warn?.(`[cloud-store] load(${name}) failed: ${err.message} — starting empty`);
         return null;
       }

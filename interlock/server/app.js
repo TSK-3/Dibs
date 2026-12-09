@@ -24,6 +24,7 @@ import { PROVIDERS, ProviderError, describeProviders, getProvider, maskToken } f
 import { listRepos } from './github.js';
 import { WorkspaceStore, publicWorkspace, validateWorkspaceInput } from './workspaces.js';
 import { PairingStore } from './pairing.js';
+import { createMeshAuth } from './meshAuth.js';
 import { createBackendRelay, createMcpRouter, createPairingGuard } from './mcp.js';
 import {
   buildAuthorizeUrl,
@@ -88,6 +89,7 @@ export function createApp(options = {}) {
   const env = options.env ?? process.env;
   const fetchImpl = options.fetchImpl ?? fetch;
   const providers = options.providers ?? PROVIDERS;
+  const meshAuth = createMeshAuth(config.meshTicketSecret);
 
   // The session key must be resolved before the stores: the user directory
   // derives an encryption key from it to seal provider tokens at rest.
@@ -445,6 +447,20 @@ export function createApp(options = {}) {
     return res.json({ ok: true, workspace: publicWorkspace(record) });
   });
 
+  api.get('/workspaces/:id/live-ticket', requireSession, rateLimited, (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    const workspace = workspaces.get(req.params.id);
+    if (!workspace || !workspaces.isMember(workspace, req.authUser.id)) {
+      return res.status(404).json({ ok: false, error: 'not_found' });
+    }
+    if (!meshAuth && config.production) {
+      return res.status(503).json({ ok: false, error: 'live_mesh_not_configured' });
+    }
+    const userId = req.authUser.id;
+    const ticket = meshAuth?.issue({ userId, teamId: workspace.id }) ?? null;
+    return res.json({ ok: true, userId, ticket });
+  });
+
   api.post('/workspaces/:id/invite/regenerate', requireSession, rateLimited, async (req, res) => {
     const result = workspaces.regenerateCode(req.params.id, req.authUser.id);
     if (!result.ok) {
@@ -491,6 +507,7 @@ export function createApp(options = {}) {
   });
 
   api.get('/workspaces/:id/pairing', requireSession, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     const workspace = workspaces.get(req.params.id);
     if (!workspace || !workspaces.isMember(workspace, req.authUser.id)) {
       return res.status(404).json({ ok: false, error: 'not_found' });
@@ -505,6 +522,7 @@ export function createApp(options = {}) {
   });
 
   api.post('/workspaces/:id/pairing/regenerate', requireSession, rateLimited, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
     const workspace = workspaces.get(req.params.id);
     if (!workspace || !workspaces.isMember(workspace, req.authUser.id)) {
       return res.status(404).json({ ok: false, error: 'not_found' });
@@ -526,7 +544,10 @@ export function createApp(options = {}) {
   // token resolving to a {user_id, team_id} pair from the same stores above.
   const mcpGuard = createPairingGuard({ pairings, users, workspaces, logger });
   const mcpRelay = options.mcpRelay ??
-    createBackendRelay({ backendUrl: config.wsBackendUrl, timeoutMs: config.mcpTimeoutMs, logger });
+    createBackendRelay({
+      backendUrl: config.wsBackendUrl, timeoutMs: config.mcpTimeoutMs, logger, meshAuth,
+      requireMeshAuth: config.production,
+    });
   app.use('/mcp', createMcpRouter({ guard: mcpGuard, relay: mcpRelay, logger }));
 
   // ── single-process deploy shape: serve the built SPA from here too ────────
