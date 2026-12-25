@@ -93,8 +93,62 @@
   html { color-scheme: dark; background: #000; color: #fff; }
   :focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
   :disabled { cursor: not-allowed; }
-  button:disabled { outline: 1px dashed currentColor; outline-offset: 2px; }
-  input::placeholder, textarea::placeholder { color: #fff; opacity: 1; font-style: italic; }
+  input::placeholder, textarea::placeholder { color: #fff; opacity: 1; font-style: normal; }
   img { filter: grayscale(1); }
   h1, h2, code { overflow-wrap: anywhere; }
+}
+
+@layer components {
+  .nav-item {
+    @apply flex items-center gap-2 rounded-md px-3 py-3 lg:py-2 text-sm font-medium hover:bg-white/10;
+  }
+  .nav-item[aria-current="page"], .primary-action {
+    @apply bg-white text-black;
+  }
+  .primary-action, .secondary-action {
+    @apply inline-flex justify-center items-center gap-2 px-5 py-3 rounded-md font-medium text-sm;
+  }
+  .primary-action:hover { text-decoration: underline; text-underline-offset: 3px; }
+  .secondary-action { @apply border border-white/40 hover:border-white; }
+  .page {
+    @apply mx-auto max-w-6xl w-full px-5 sm:px-10 pt-10 sm:pt-16 pb-20 flex flex-col gap-8 sm:gap-10;
+  }
+  .page-heading { @apply flex flex-col items-start gap-3; }
+  .page-title { @apply text-4xl sm:text-5xl font-semibold tracking-[-0.045em] leading-tight; }
+  .eyebrow { @apply uppercase font-mono text-[11px] tracking-[0.14em]; }
+  .panel { @apply min-w-0 border border-white/25 rounded-xl p-5 sm:p-8 flex flex-col gap-5; }
+}
+@layer base {
+  button:enabled { cursor: pointer; }
+  button, a { touch-action: manipulation; }
+
+  button:enabled:active { transform: translateY(1px); }
+  input, textarea, select { min-width: 0; }
+  :target { scroll-margin-top: 6rem; }
+  @media (prefers-reduced-motion: reduce) {
+    *, *::before, *::after { animation: none !important; transition: none !important; }
+  }
+}
+
+button:disabled {
+  cursor: not-allowed;
+  border: 1px dashed #fff;
+  background: #000;
+  color: #fff;
+}
+
+@media (max-width: 720px) {
+  .claim-table, .claim-table tbody, .claim-table tr { display: block; }
+  .claim-table thead { @apply sr-only; }
+  .claim-table tr { padding: .75rem 0; }
+  .claim-table td {
+    display: flex;
+    justify-content: space-between;
+    max-width: none;
+    padding: .4rem 0;
+    gap: 1rem;
+    overflow-wrap: anywhere;
+    text-align: right;
+  }
+  .claim-table td::before { content: attr(data-label); flex-shrink: 0; font-weight: 500; }
 }

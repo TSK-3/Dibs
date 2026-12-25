@@ -168,63 +168,90 @@ export const AuthView: React.FC<AuthViewProps> = ({ onNavigate }) => {
 
   const ready = providers.filter(p => p.configured && (p.id !== 'demo' || p.demo));
   return (
-    <div className="mx-auto grid max-w-6xl min-h-[calc(100svh-4rem)] items-center gap-12 px-6 py-12 sm:px-12 lg:grid-cols-[1.25fr_1fr] lg:gap-24">
-      <section>
-        <h1 className="font-display text-5xl sm:text-7xl leading-[1.04]">One workspace.<br />No overlap.</h1>
+    <div className="mx-auto max-w-6xl min-h-[calc(100svh-4rem)] grid items-center gap-14 px-5 py-12 sm:px-10 lg:grid-cols-2 lg:gap-20">
+      <section className="@container flex flex-col items-start min-w-0">
+        <h1 className="font-display text-[clamp(2rem,13cqw,4.6rem)] tracking-[-0.06em] leading-[1.03]">
+          One workspace.<br />No overlap.
+        </h1>
         <p className="mt-6 max-w-md text-base sm:text-lg leading-relaxed">
-          Claim files before you edit. See who’s working on them and release them when you’re done.
+          Claim files with your team and coding agents. Get an alert when two people start working on the same code.
         </p>
-        <ClaimExample />
+        <div className="mt-10 w-full max-w-sm flex flex-col gap-3">
+          <h2 className="flex items-center gap-2 text-sm font-medium"><LockKeyhole size={16} aria-hidden /> Sign in to Interlock</h2>
+          {error && <Banner tone="error" onDismiss={clearError}>{error}</Banner>}
+          {notice && <Banner tone="notice">{notice}</Banner>}
+          {!ready.length && (
+            <div role="status" className="text-sm leading-relaxed">
+              <p>{providers.length ? 'Sign-in is waiting for a provider.' : 'Sign-in is temporarily unavailable.'} Try the interactive example while you wait.</p>
+              <button className="primary-action mt-4 w-full" onClick={() => window.location.reload()}>Retry sign-in</button>
+            </div>
+          )}
+          {ready.map(p => (
+            <button key={p.id} type="button" onClick={() => signIn(p.id)} disabled={busyProvider !== null}
+              className="flex items-center justify-center gap-3 rounded-md h-12 bg-white text-black text-sm font-semibold hover:underline cursor-pointer">
+              <ProviderMark id={p.id} />
+              {busyProvider === p.id ? 'Signing in…' : p.demo ? 'Use local demo identity' : 'Sign in with ' + p.label}
+            </button>
+          ))}
+          {ready.some(p => p.demo) && <p className="text-xs">Demo identity is available on this computer only.</p>}
+        </div>
       </section>
-      <section className="row-start-1 lg:row-auto lg:border-l lg:border-white/25 lg:pl-14 lg:py-12 flex flex-col gap-5">
-        <LockKeyhole size={26} strokeWidth={1.5} aria-hidden />
-        <h2 className="text-3xl font-semibold tracking-tight">Sign in to Interlock</h2>
-        <p className="text-sm leading-relaxed">Create a workspace or join your team with an invite code.</p>
-        {error && <Banner tone="error" onDismiss={clearError}>{error}</Banner>}
-        {notice && <Banner tone="notice">{notice}</Banner>}
-        {!ready.length && (
-          <div role="status" className="border-y border-white/25 py-5 text-sm leading-relaxed">
-            <p>{providers.length ? 'Sign-in is waiting for a provider.' : 'Sign-in is temporarily unavailable.'} You can still try the example.</p>
-            <button className="mt-3 underline underline-offset-4 cursor-pointer" onClick={() => window.location.reload()}>Retry sign-in</button>
-          </div>
-        )}
-        {ready.map(p => (
-          <button key={p.id} type="button" onClick={() => signIn(p.id)} disabled={busyProvider !== null}
-            className="flex items-center justify-center gap-3 rounded-md h-12 bg-white text-black text-sm font-semibold hover:underline cursor-pointer">
-            <ProviderMark id={p.id} />
-            {busyProvider === p.id ? 'Signing in…' : p.demo ? 'Use local demo identity' : 'Sign in with ' + p.label}
-          </button>
-        ))}
-        {ready.some(p => p.demo) && <p className="text-xs">Demo identity is available on this computer only.</p>}
-      </section>
+      <ClaimExample />
     </div>
   );
 };
 
 // A self-contained illustration. It has no session, workspace or network access.
+// Repeating the mark with clipped outlines lets each band cross the other once.
+function InterlockMark() {
+  return (
+    <svg viewBox="0 0 480 290" className="w-full" aria-hidden="true">
+      <defs>
+        <g id="band" fill="none" stroke="currentColor">
+          <rect width="208" height="166" rx="54" stroke="black" strokeWidth="54" />
+          {Array.from({length: 13}, (_, i) => {
+            const inset = (i - 6) * 4;
+            return <rect key={i} x={inset} y={inset} width={208 - inset*2} height={166 - inset*2}
+              rx={54 - inset} strokeWidth={1.7} />;
+          })}
+        </g>
+        <clipPath id="crossing"><rect x="92" y="122" width="102" height="84" /></clipPath>
+      </defs>
+      <g transform="translate(240 145) rotate(-26) translate(-174 -122)">
+        <use href="#band" />
+        <use href="#band" x="140" y="78" />
+        <use href="#band" clipPath="url(#crossing)" />
+      </g>
+    </svg>
+  );
+}
+
 function ClaimExample() {
   const [owner, setOwner] = React.useState('Web');
   const [blocked, setBlocked] = React.useState(false);
   return (
-    <section aria-label="Interactive example" className="mt-10 max-w-md border-y border-white/30 py-5">
-      <div className="flex items-center justify-between gap-2 font-mono text-xs">
-        <span className="uppercase tracking-widest">Example</span>
-        <code>src/app.ts</code>
+    <section id="example" aria-label="Interactive example" className="max-w-lg w-full mx-auto">
+      <InterlockMark />
+      <div className="mt-6 rounded-xl border border-white/30 p-5 sm:p-6">
+        <div className="flex items-center justify-between gap-2 font-mono text-xs">
+          <span className="eyebrow">Claim example</span>
+          <code>src/app.ts</code>
+        </div>
+        <div className="my-4 grid grid-cols-2 gap-3">
+          {['Web', 'Phone'].map(device => (
+            <button key={device} onClick={() => {
+              setBlocked(Boolean(owner && owner !== device));
+              if (!owner || owner === device) setOwner(owner ? '' : device);
+            }} className={`flex items-center justify-center gap-2 py-3 rounded-md border text-sm ${owner === device ? 'bg-white border-white text-black' : 'border-white/40 hover:border-white'}`}>
+              {device === 'Web' ? <Monitor size={16} /> : <Smartphone size={16} />}
+              {device} · {owner === device ? 'Release' : 'Claim'}
+            </button>
+          ))}
+        </div>
+        <p className="text-sm" role="status">
+          {blocked ? 'Conflict. Release the file on ' + owner + ' first.' : owner ? owner + ' holds the claim.' : 'Available to either device.'}
+        </p>
       </div>
-      <div className="my-4 grid grid-cols-2 gap-3">
-        {['Web', 'Phone'].map(device => (
-          <button key={device} onClick={() => {
-            setBlocked(Boolean(owner && owner !== device));
-            if (!owner || owner === device) setOwner(owner ? '' : device);
-          }} className="flex items-center justify-center gap-2 py-3 rounded-md border border-white/40 hover:border-white cursor-pointer text-sm">
-            {device === 'Web' ? <Monitor size={16} /> : <Smartphone size={16} />}
-            {device} · {owner === device ? 'Release' : 'Claim'}
-          </button>
-        ))}
-      </div>
-      <p className="text-sm" role="status">
-        {blocked ? 'Conflict. Release the file on ' + owner + ' first.' : owner ? owner + ' holds the claim.' : 'Available to either device.'}
-      </p>
     </section>
   );
 }

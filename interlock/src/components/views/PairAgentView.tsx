@@ -67,6 +67,7 @@ export const PairAgentView: React.FC<PairAgentViewProps> = ({ onNavigate }) => {
   const [pairing, setPairing] = useState<Pairing | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [visible, setVisible] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
 
   const workspaceId = activeWorkspace?.id ?? null;
@@ -91,6 +92,7 @@ export const PairAgentView: React.FC<PairAgentViewProps> = ({ onNavigate }) => {
   const handleRegenerate = async () => {
     if (!workspaceId || !pairing) return;
     if (!window.confirm('Regenerate the pairing token? Every agent still using the old token loses access immediately.')) return;
+    setVisible(false);
     setRegenerating(true);
     setError(null);
     try {
@@ -125,18 +127,11 @@ export const PairAgentView: React.FC<PairAgentViewProps> = ({ onNavigate }) => {
   const configText = pairing ? JSON.stringify(pairing.config, null, 2) : '';
 
   return (
-    <div className="w-full px-6 lg:px-12 py-10 max-w-6xl mx-auto flex flex-col gap-8">
-      {/* HEADER */}
-      <div className="flex flex-col gap-2">
-        <span className="font-mono text-xs text-white uppercase tracking-wider">Step 3 of 4 · Agent Pairing</span>
-        <h1 className="text-3xl text-white font-semibold tracking-tight">Pair Your Coding Agent</h1>
-        <p className="text-sm text-white max-w-2xl leading-relaxed">
-          Connect the AI agent you actually work with — Cursor, Claude Code, any MCP client — to{' '}
-          <span className="text-white font-medium">{activeWorkspace.name}</span>. Paste the config block below into its
-          MCP server settings. The token is the credential: it resolves to{' '}
-          <span className="font-mono text-[12px] text-white">you + this workspace</span>, so the agent never logs in and
-          never passes identity — every intent it posts is attributed to you automatically.
-        </p>
+    <div className="page">
+      <div className="page-heading">
+        <div className="eyebrow">{activeWorkspace.name}</div>
+        <h1 className="page-title">Pairing</h1>
+        <p>Connect your phone or a coding agent. Each uses a separate key for this workspace.</p>
       </div>
 
       <PhonePairingCard key={activeWorkspace.id} workspaceId={activeWorkspace.id} />
@@ -154,17 +149,21 @@ export const PairAgentView: React.FC<PairAgentViewProps> = ({ onNavigate }) => {
       ) : pairing ? (
         <>
           {/* CARD 1: THE MCP CONFIG BLOCK */}
-          <div className="bg-black border border-white/25 rounded-xl p-6 sm:p-8 flex flex-col gap-5">
+          <div className="panel">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <span className="font-mono text-xs text-white uppercase tracking-wider">1 · Paste into your agent</span>
-                <h2 className="text-xl text-white font-semibold mt-1">MCP Server Config</h2>
+                <span className="font-mono text-xs text-white uppercase tracking-wider">MCP server</span>
+                <h2 className="text-xl text-white font-semibold mt-1">Coding agent configuration</h2>
               </div>
-              <CopyButton label="Copy config" getText={() => configText} />
+              <div className="flex flex-wrap gap-3">
+                <button className="text-sm underline underline-offset-4" aria-pressed={visible}
+                  onClick={() => setVisible(!visible)}>{visible ? 'Hide credentials' : 'Show credentials'}</button>
+                <CopyButton label="Copy config" getText={() => configText} />
+              </div>
             </div>
 
-            <pre className="bg-black border border-white/40 rounded-md p-4 overflow-x-auto text-[12.5px] leading-relaxed font-mono text-white">
-              {configText}
+            <pre className="bg-black border border-white/40 rounded-md p-4 whitespace-pre-wrap break-all text-[12.5px] leading-relaxed font-mono text-white">
+              {visible ? configText : 'Configuration hidden. Copy it directly into your MCP settings.'}
             </pre>
 
             <div className="flex flex-col gap-2 text-xs text-white leading-relaxed">
@@ -199,11 +198,11 @@ export const PairAgentView: React.FC<PairAgentViewProps> = ({ onNavigate }) => {
           </div>
 
           {/* CARD 2: THE TOKEN ITSELF + SAFETY */}
-          <div className="bg-black border border-white/25 rounded-xl p-6 sm:p-8 flex flex-col gap-5">
+          <div className="panel">
             <div className="flex flex-wrap items-start justify-between gap-4">
               <div>
-                <span className="font-mono text-xs text-white uppercase tracking-wider">2 · The credential</span>
-                <h2 className="text-xl text-white font-semibold mt-1">Pairing Token</h2>
+                <span className="font-mono text-xs text-white uppercase tracking-wider">Agent access</span>
+                <h2 className="text-xl text-white font-semibold mt-1">Pairing token</h2>
                 <p className="text-xs sm:text-sm text-white mt-1.5 leading-relaxed max-w-xl">
                   Treat this like an API key — anyone holding it can post intents as you. It never expires, but you can
                   invalidate it instantly by regenerating.
@@ -213,7 +212,7 @@ export const PairAgentView: React.FC<PairAgentViewProps> = ({ onNavigate }) => {
             </div>
 
             <div className="bg-black border border-white/40 rounded-md p-4 font-mono text-[12.5px] text-white break-all">
-              {pairing.token}
+              {visible ? pairing.token : '•••• •••• •••• ••••'}
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 font-mono text-[11px] text-white uppercase tracking-wider">

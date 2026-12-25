@@ -1,8 +1,10 @@
+import { Smartphone } from 'lucide-react';
 import { useState } from 'react';
 import { ApiError, apiDelete, apiPost, describeApiError } from '../../lib/apiClient';
 
 export function PhonePairingCard({ workspaceId }: { workspaceId: string }) {
   const [bundle, setBundle] = useState('');
+  const [visible, setVisible] = useState(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState('');
 
@@ -10,6 +12,7 @@ export function PhonePairingCard({ workspaceId }: { workspaceId: string }) {
     if (!window.confirm(action === 'pair'
       ? 'Create a new phone key? It replaces any previous phone connection for your account in this workspace.'
       : 'Revoke the current phone key for this workspace?')) return;
+    setVisible(false);
     setBusy(true);
     setBundle('');
     setNotice('');
@@ -33,28 +36,31 @@ export function PhonePairingCard({ workspaceId }: { workspaceId: string }) {
   }
 
   return (
-    <section className="bg-black border border-white/25 rounded-xl p-6 flex flex-col gap-4">
+    <section className="panel">
       <div>
-        <h2 className="text-xl font-semibold text-white">Connect your phone</h2>
+        <h2 className="text-xl font-semibold flex gap-3 items-center"><Smartphone size={22} />Connect your phone</h2>
         <p className="text-sm text-white mt-2">
           Create a key for this workspace, then paste it into Interlock Mobile. The phone and dashboard share the same
           claims and collision alerts. Phone keys do not grant coding-agent access.
         </p>
       </div>
       <div className="flex flex-wrap gap-4 text-sm">
-        <button type="button" className="underline text-white" disabled={busy} onClick={() => void change('pair')}>
-          Create / replace phone key
+        <button type="button" className="primary-action" disabled={busy} onClick={() => void change('pair')}>
+          Create phone key
         </button>
-        <button type="button" className="underline text-white" disabled={busy} onClick={() => void change('revoke')}>
+        <button type="button" className="secondary-action" disabled={busy} onClick={() => void change('revoke')}>
           Revoke phone key
         </button>
       </div>
       {bundle && (
         <div className="flex flex-col gap-2">
-          <textarea aria-label="Phone pairing key" className="w-full font-mono text-xs p-3 bg-black text-white rounded-lg" readOnly value={bundle} onFocus={(event) => event.target.select()} />
+          <button type="button" className="self-start text-sm underline" onClick={() => setVisible(!visible)}>
+            {visible ? 'Hide phone key' : 'Reveal phone key'}
+          </button>
+          {visible && <textarea aria-label="Phone pairing key" className="w-full font-mono text-xs p-3 bg-black text-white rounded-lg" readOnly value={bundle} onFocus={(event) => event.target.select()} />}
           <button type="button" className="self-start text-sm underline text-white" onClick={async () => {
             try { await navigator.clipboard.writeText(bundle); setNotice('Copied. Paste it into the phone app, then clear your clipboard.'); }
-            catch { setNotice('Select and copy the complete key above.'); }
+            catch { setNotice('Reveal and copy the complete key above.'); }
           }}>Copy phone key</button>
         </div>
       )}

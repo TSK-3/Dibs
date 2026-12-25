@@ -79,7 +79,8 @@ export const FleetDashboardView: React.FC<FleetDashboardViewProps> = () => {
   ];
   const tick = useClockTick(claims.length > 0); // eslint-disable-line @typescript-eslint/no-unused-vars
   void tick;
-  const showingDemoData = roster.length === 0 && claims.length === 0 && trace.length === 0;
+  const [showingDemoData, setShowingDemoData] = useState(false);
+  useEffect(() => { setShowingDemoData(false); }, [activeWorkspace?.id]);
   const displayRoster = showingDemoData ? demoRoster : roster;
   const displayClaims = showingDemoData ? demoClaims : claims;
   const displayTrace = showingDemoData ? demoTrace : trace;
@@ -113,14 +114,15 @@ export const FleetDashboardView: React.FC<FleetDashboardViewProps> = () => {
   }, [displayClaims]);
 
   const statsCards = [
-    { label: 'Agents Online', value: String(displayRoster.length), suffix: showingDemoData ? 'demo' : status === 'online' ? 'live mesh' : status },
-    { label: 'Active Claims', value: String(displayClaims.length), suffix: showingDemoData ? 'demo scopes' : 'held scopes' },
-    { label: 'Conflicts Detected', value: String(counter(displayStats, 'conflicts_detected_total')), suffix: showingDemoData ? 'demo' : 'collisions' },
-    { label: 'Interrupts Sent', value: String(counter(displayStats, 'interrupts_sent_total')), suffix: showingDemoData ? 'demo' : 'real-time pings' },
+    { label: 'Agents online', value: displayRoster.length },
+    { label: 'Active claims', value: displayClaims.length },
+    { label: 'Conflicts', value: displayStats ? counter(displayStats, 'conflicts_detected_total') : '—' },
+    { label: 'Alerts sent', value: displayStats ? counter(displayStats, 'interrupts_sent_total') : '—' },
   ];
 
   const handleBroadcast = () => {
     const scope = newScope.trim().toLowerCase();
+    if (status !== 'online' || showingDemoData) return triggerToast('Reconnect to your workspace to claim a scope.');
     if (!scope) return triggerToast('Enter a scope to claim.');
     if (!newSummary.trim()) return triggerToast('Add a short summary of the intent.');
     claim(scope, newSummary.trim(), newRationale.trim());
@@ -131,10 +133,10 @@ export const FleetDashboardView: React.FC<FleetDashboardViewProps> = () => {
   };
 
   return (
-    <div className="w-full px-6 lg:px-12 py-10 max-w-6xl mx-auto flex flex-col gap-10">
+    <div className="page">
       {/* Toast */}
       {toastMessage && (
-        <div className="fixed top-20 right-8 z-50 bg-white text-black font-medium text-xs px-4 py-3 rounded-md flex items-center gap-2 border border-white">
+        <div role="status" className="fixed top-20 right-5 max-w-[90vw] z-[70] bg-white text-black font-medium text-xs px-4 py-3 rounded-md flex items-center gap-2 border border-white">
           <span className="material-symbols-outlined text-[18px]">check_circle</span>
           <span>{toastMessage}</span>
         </div>
@@ -144,13 +146,13 @@ export const FleetDashboardView: React.FC<FleetDashboardViewProps> = () => {
           this user. Full-screen, unmissable — the web equivalent of the phone
           buzz. Dismiss to acknowledge. */}
       {interrupt && (
-        <div className="fixed inset-0 z-[60] bg-black backdrop-blur-md flex items-center justify-center p-6">
-          <div className="w-full max-w-lg bg-black border-2 border-white rounded-3xl p-5 sm:p-8 flex flex-col gap-5 text-center">
+        <div role="alertdialog" aria-modal="true" aria-label="Overlapping work" className="fixed inset-0 z-[60] bg-black backdrop-blur-md flex items-center justify-center p-6">
+          <div className="w-full max-w-lg bg-black border-2 border-white rounded-xl p-5 sm:p-8 flex flex-col gap-5 text-center">
             <div className="mx-auto w-16 h-16 rounded-full border border-white flex items-center justify-center">
               <span className="material-symbols-outlined text-white text-[36px]">notification_important</span>
             </div>
             <div className="flex flex-col gap-1.5">
-              <span className="font-mono text-xs text-white uppercase tracking-widest">Scope collision — act now</span>
+              <span className="font-mono text-xs text-white uppercase tracking-widest">Overlapping work</span>
               <h2 className="text-2xl text-white font-semibold leading-snug">
                 {interrupt.from_user} is already working on{' '}
                 <span className="font-mono text-white">{interrupt.scope}</span>
@@ -171,23 +173,17 @@ export const FleetDashboardView: React.FC<FleetDashboardViewProps> = () => {
         </div>
       )}
 
-      {/* Header & controls */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2 mb-1">
-            <span className="w-2 h-2 rounded-full bg-white animate-pulse"></span>
-            <span className="font-mono text-xs text-white uppercase tracking-wider">
-              Step 4 of 4 · Live Monitoring — {activeWorkspace?.name ?? ''}
-            </span>
-          </div>
-          <h1 className="text-3xl sm:text-4xl text-white font-semibold tracking-tight">Fleet Dashboard</h1>
-          <p className="text-sm text-white mt-1">
-            {showingDemoData ? 'Demo data is shown until live agents connect.' : 'Real claims, real collisions, real interrupts — straight from the WebSocket backend.'}
-          </p>
+      <div className="flex items-end flex-wrap justify-between gap-5">
+        <div className="page-heading">
+          <span className="eyebrow">{activeWorkspace?.name}</span>
+          <h1 className="page-title">{showingDemoData ? 'Example dashboard' : 'Dashboard'}</h1>
+          <button className="text-sm underline underline-offset-4" onClick={() => {
+            setShowingDemoData(!showingDemoData);
+            setFilter('all');
+          }}>{showingDemoData ? 'Return to live workspace' : 'View example data'}</button>
         </div>
-
-        <div className="flex items-center gap-3 self-start sm:self-auto">
-          <select
+        <div className="flex flex-wrap items-center gap-3">
+          <select aria-label="Filter claims"
             value={filter}
             onChange={(e) => setFilter(e.target.value as 'all' | 'mine')}
             className="bg-black border border-white/30 text-white font-mono text-xs px-3 py-2.5 rounded-md focus:outline-none cursor-pointer"
@@ -196,7 +192,7 @@ export const FleetDashboardView: React.FC<FleetDashboardViewProps> = () => {
             <option value="mine">My claims</option>
           </select>
 
-          {notifyState === 'default' && status === 'online' ? (
+          {notifyState === 'default' && !showingDemoData && status === 'online' ? (
             <button
               onClick={async () => {
                 try {
@@ -211,14 +207,14 @@ export const FleetDashboardView: React.FC<FleetDashboardViewProps> = () => {
               title="Browser notifications land even when this tab is in the background"
             >
               <span className="material-symbols-outlined text-[16px]">notifications_active</span>
-              <span>Enable interrupt pings</span>
+              <span>Enable alerts</span>
             </button>
           ) : null}
 
           <button
             onClick={() => setShowClaimModal(true)}
-            disabled={status !== 'online'}
-            title={status !== 'online' ? 'Waiting for a live mesh connection (is the live backend running?)' : 'Post a real intent on the mesh'}
+            disabled={showingDemoData || status !== 'online'}
+            title={showingDemoData ? 'Return to live workspace to claim' : status !== 'online' ? 'Waiting for connection' : 'Claim a scope'}
             className="flex items-center gap-1.5 px-4 py-2.5 bg-white text-black font-semibold text-xs font-mono rounded-md hover:underline transition-colors cursor-pointer disabled:border-dashed disabled:cursor-not-allowed"
           >
             <span className="material-symbols-outlined text-[16px]">add</span>
@@ -227,35 +223,35 @@ export const FleetDashboardView: React.FC<FleetDashboardViewProps> = () => {
         </div>
       </div>
 
-      {/* Real metrics */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-5">
+      {/* Server counters are optional on hosts that only expose the live socket. */}
+      <div className="grid grid-cols-2 md:grid-cols-4 gap-y-6 border-y border-white/25 py-6">
         {statsCards.map((card) => (
-          <div key={card.label} className="p-6 bg-black border border-white/25 rounded-xl flex flex-col justify-between">
+          <div key={card.label} className="px-4 sm:px-7 border-l border-white/25 first:border-none">
             <span className="font-mono text-xs text-white uppercase">{card.label}</span>
             <div className="mt-4">
-              <span className="text-3xl font-bold text-white tracking-tight">{card.value}</span>
-              <span className="text-sm text-white font-mono ml-1.5">{card.suffix}</span>
+              <span className="text-4xl sm:text-5xl font-medium tabular-nums tracking-tight">{card.value}</span>
+
             </div>
           </div>
         ))}
       </div>
 
       {/* Scope matrix — live team claims */}
-      <div className="p-6 bg-black border border-white/25 rounded-xl flex flex-col gap-4">
+      <div className="panel">
         <div className="flex items-center justify-between pb-2 border-b border-white/20">
-          <h2 className="text-base font-semibold text-white">Scope Matrix</h2>
-          <span className="text-xs font-mono text-white">{matrixRows.length} active scope(s)</span>
+          <h2 className="text-base font-semibold text-white">Claims</h2>
+          <span className="text-xs font-mono text-white">{matrixRows.length} active {matrixRows.length === 1 ? 'scope' : 'scopes'}</span>
         </div>
 
         {visibleClaims.length === 0 ? (
           <div className="p-4 bg-black border border-white/20 rounded-md font-mono text-xs text-white">
             {status === 'online'
-              ? 'No claims held yet — hit "Claim Scope" or launch an agent.'
+              ? filter === 'mine' ? 'You have no active claims.' : 'No active claims. Claim a scope to let your team know what you’re editing.'
               : 'Waiting for a live mesh connection…'}
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left font-mono text-xs">
+            <table className="claim-table w-full text-left text-sm">
               <thead>
                 <tr className="text-white border-b border-white/20">
                   <th className="py-3 px-3">Scope</th>
@@ -271,13 +267,13 @@ export const FleetDashboardView: React.FC<FleetDashboardViewProps> = () => {
                   const mine = row.user_id === userId;
                   return (
                     <tr key={`${row.scope}::${row.user_id}`} className="hover:bg-white/10 transition-colors">
-                      <td className="py-3.5 px-3 font-semibold text-white">{row.scope}</td>
-                      <td className="py-3.5 px-3 text-white">
+                      <td data-label="Scope" className="py-3.5 px-3 font-semibold text-white">{row.scope}</td>
+                      <td data-label="Holder" className="py-3.5 px-3 text-white">
                         {row.user_id}
                         {mine ? ' (you)' : ''}
                       </td>
-                      <td className="py-3.5 px-3 text-white max-w-[240px] truncate">{row.summary}</td>
-                      <td className="py-3.5 px-3">
+                      <td data-label="Intent" className="py-3.5 px-3 text-white max-w-[240px] break-words">{row.summary}</td>
+                      <td data-label="Lock" className="py-3.5 px-3">
                         <span
                           className={`px-2 py-0.5 rounded text-[11px] font-medium ${
                             mine ? 'bg-white text-black' : 'bg-black text-white'
@@ -286,9 +282,9 @@ export const FleetDashboardView: React.FC<FleetDashboardViewProps> = () => {
                           {mine ? 'MINE' : 'HELD'}
                         </span>
                       </td>
-                      <td className="py-3.5 px-3 text-white">{heldFor(row.received_at)}</td>
-                      <td className="py-3.5 px-3 text-right">
-                        {mine ? (
+                      <td data-label="Held" className="py-3.5 px-3 text-white">{heldFor(row.received_at)}</td>
+                      <td data-label="Action" className="py-3.5 px-3 text-right">
+                        {showingDemoData ? <span>Example</span> : mine ? (
                           <button
                             onClick={() => {
                               release(row.scope);
@@ -302,7 +298,7 @@ export const FleetDashboardView: React.FC<FleetDashboardViewProps> = () => {
                           <button
                             onClick={() => {
                               check(row.scope);
-                              triggerToast(`Inspecting ${row.scope} — holders listed in the trace.`);
+                              triggerToast(`Inspecting ${row.scope} — see the event log.`);
                             }}
                             className="px-3 py-1 bg-black hover:bg-white/10 text-white rounded text-xs transition-colors cursor-pointer border border-white/30"
                           >
@@ -320,30 +316,30 @@ export const FleetDashboardView: React.FC<FleetDashboardViewProps> = () => {
       </div>
 
       {/* Live wire trace */}
-      <div className="p-6 bg-black border border-white/25 rounded-xl flex flex-col gap-3">
+      <div className="panel">
         <div className="flex items-center justify-between pb-2 border-b border-white/20">
-          <h2 className="text-base font-semibold text-white">Wire Trace</h2>
-          <span className="font-mono text-[11px] text-white">newest first · {displayTrace.length} event(s)</span>
+          <h2 className="text-base font-semibold text-white">Event log</h2>
+          <span className="font-mono text-[11px] text-white">Newest first · {displayTrace.length}</span>
         </div>
         <div className="flex flex-col max-h-80 overflow-y-auto">
           {displayTrace.length === 0 ? (
             <span className="py-4 text-center font-mono text-xs text-white">No traffic yet.</span>
           ) : (
             displayTrace.map((entry) => (
-              <div key={entry.id} className="flex items-start gap-3 py-1.5 font-mono text-[11px]">
+              <div key={entry.id} className="flex flex-wrap items-start gap-3 py-2 font-mono text-xs">
                 <span className="text-white shrink-0">{entry.at}</span>
                 <span
                   className={`shrink-0 px-1.5 py-0.5 rounded ${
                     entry.severity === 'crit'
-                      ? 'bg-black text-white'
+                      ? 'bg-white text-black font-bold'
                       : entry.severity === 'warn'
-                        ? 'bg-black text-white'
+                        ? 'border border-white'
                         : 'bg-black text-white'
                   }`}
                 >
                   {entry.type}
                 </span>
-                <span className="text-white truncate">
+                <span className="min-w-0 break-all">
                   {entry.type === 'interrupt'
                     ? `${entry.payload.from_user ?? '?'} → ${entry.payload.message ?? ''}`
                     : entry.type === 'ack'
@@ -364,25 +360,24 @@ export const FleetDashboardView: React.FC<FleetDashboardViewProps> = () => {
 
       {/* Claim modal — real post_intent */}
       {showClaimModal && (
-        <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-black border border-white/30 rounded-xl p-6 flex flex-col gap-5">
+        <div role="dialog" aria-modal="true" aria-label="Claim a scope" onKeyDown={e => { if (e.key === 'Escape') setShowClaimModal(false); }} className="fixed inset-0 z-50 bg-black/70 overflow-y-auto backdrop-blur-sm flex items-center justify-center p-4">
+          <div className="w-full max-w-md my-auto bg-black border border-white/30 rounded-xl p-6 flex flex-col gap-5">
             <div className="flex items-center justify-between pb-2 border-b border-white/30">
               <h3 className="text-white font-semibold text-lg">Claim a Scope</h3>
-              <button onClick={() => setShowClaimModal(false)} className="text-white hover:text-white cursor-pointer">
+              <button aria-label="Close" onClick={() => setShowClaimModal(false)} className="text-white hover:text-white cursor-pointer">
                 <span className="material-symbols-outlined text-[20px]">close</span>
               </button>
             </div>
 
             <p className="text-xs text-white leading-relaxed">
-              Publishes a real <span className="font-mono">post_intent</span> on the mesh. If someone already holds an
-              overlapping scope, BOTH sides get an interrupt immediately.
+              Describe the file or module you’re editing. Both people get an alert if their work overlaps.
             </p>
 
             <div className="flex flex-col gap-4 font-mono text-xs">
               <div className="flex flex-col gap-1.5">
-                <label className="text-white uppercase text-[11px]">Scope (module or module/file)</label>
+                <label htmlFor="claim-Scope" className="text-white uppercase text-[11px]">Scope (module or module/file)</label>
                 <input
-                  type="text"
+                  id="claim-Scope" type="text" autoFocus
                   value={newScope}
                   onChange={(e) => setNewScope(e.target.value)}
                   placeholder="auth or auth/login.tsx"
@@ -390,9 +385,9 @@ export const FleetDashboardView: React.FC<FleetDashboardViewProps> = () => {
                 />
               </div>
               <div className="flex flex-col gap-1.5">
-                <label className="text-white uppercase text-[11px]">Summary</label>
+                <label htmlFor="claim-Summary" className="text-white uppercase text-[11px]">Summary</label>
                 <input
-                  type="text"
+                  id="claim-Summary" type="text"
                   value={newSummary}
                   onChange={(e) => setNewSummary(e.target.value)}
                   placeholder="Refactor token validation"
@@ -400,9 +395,9 @@ export const FleetDashboardView: React.FC<FleetDashboardViewProps> = () => {
                 />
               </div>
               <div className="flex flex-col gap-1.5">
-                <label className="text-white uppercase text-[11px]">Rationale (optional)</label>
+                <label htmlFor="claim-Rationale" className="text-white uppercase text-[11px]">Rationale (optional)</label>
                 <input
-                  type="text"
+                  id="claim-Rationale" type="text"
                   value={newRationale}
                   onChange={(e) => setNewRationale(e.target.value)}
                   placeholder="Simplify the authorization flow"
@@ -422,7 +417,7 @@ export const FleetDashboardView: React.FC<FleetDashboardViewProps> = () => {
                 onClick={handleBroadcast}
                 className="px-5 py-2.5 bg-white text-black font-semibold rounded-md text-xs font-mono cursor-pointer"
               >
-                Broadcast Intent
+                Publish claim
               </button>
             </div>
           </div>

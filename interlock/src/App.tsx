@@ -8,7 +8,6 @@
 import React, { useState } from 'react';
 import { NavigationPath } from './types';
 import { Header } from './components/Header';
-import { Sidebar } from './components/Sidebar';
 import { AuthView } from './components/views/AuthView';
 import { TeamWorkspaceView } from './components/views/TeamWorkspaceView';
 import { ConnectAgentsView } from './components/views/ConnectAgentsView';
@@ -18,7 +17,7 @@ import { AuthProvider, useAuth } from './auth/AuthContext';
 import { WorkspaceProvider, useWorkspace } from './state/WorkspaceContext';
 import { LiveProvider, useLive } from './state/LiveContext';
 
-/** The signed-in shell: header, sidebar, and the routed main surface. */
+/** The signed-in shell: header and the routed main surface. */
 const WorkspaceShell: React.FC = () => {
   const { user, signOut } = useAuth();
   const { activeWorkspace } = useWorkspace();
@@ -31,18 +30,12 @@ const WorkspaceShell: React.FC = () => {
         currentPath={currentPath}
         onNavigate={setCurrentPath}
         user={user}
+        connection={activeWorkspace ? liveStatus === 'online' ? 'Online' : liveStatus === 'connecting' ? 'Connecting' : 'Offline' : undefined}
         onSignOut={() => void signOut()}
       />
 
       <div className="flex-1 flex w-full pt-16">
-        <Sidebar
-          currentPath={currentPath}
-          onNavigate={setCurrentPath}
-          clusterHealth={liveStatus === 'online' ? 'LIVE MESH' : liveStatus === 'connecting' ? 'SYNCING…' : 'OFFLINE'}
-          user={user}
-        />
-
-        <main className="flex-1 w-full min-h-[calc(100vh-4rem)] overflow-y-auto lg:pl-60">
+        <main className="flex-1 w-full min-h-[calc(100vh-4rem)] overflow-y-auto min-w-0">
           {currentPath === 'team-workspace' && <TeamWorkspaceView onNavigate={setCurrentPath} />}
 
           {currentPath === 'connect-agents' &&
@@ -75,8 +68,7 @@ const WorkspaceRequired: React.FC<{ onNavigate: (path: NavigationPath) => void }
     <span className="material-symbols-outlined text-[40px] text-white">meeting_room</span>
     <h1 className="text-2xl text-white font-semibold">No workspace selected</h1>
     <p className="text-sm text-white max-w-md leading-relaxed">
-      Agents, claims, and collisions live inside a workspace. Create one (bound to one of your GitHub repositories) or
-      join a teammate's with an invite code first.
+      Agents, claims, and collisions live inside a workspace. Choose a workspace or join your team with an invite code.
     </p>
     <button
       onClick={() => onNavigate('team-workspace')}

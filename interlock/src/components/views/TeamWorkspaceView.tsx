@@ -6,6 +6,7 @@ import { NavigationPath } from '../../types';
 import { RepoSummary } from '../../lib/githubClient';
 import { useAuth } from '../../auth/AuthContext';
 import { useWorkspace } from '../../state/WorkspaceContext';
+import { ArrowRight, FolderPlus, UsersRound, KeyRound } from 'lucide-react';
 import { RepoSelect } from './RepoSelect';
 
 interface TeamWorkspaceViewProps {
@@ -96,9 +97,14 @@ export const TeamWorkspaceView: React.FC<TeamWorkspaceViewProps> = ({ onNavigate
     }
   };
 
-  const copyCode = () => {
+  const copyCode = async () => {
     if (!revealedCode) return;
-    navigator.clipboard.writeText(revealedCode).catch(() => {});
+    try {
+      await navigator.clipboard.writeText(revealedCode);
+    } catch {
+      setCreateError('Select the invite code to copy it manually.');
+      return;
+    }
     setCopyFeedback(true);
     setTimeout(() => setCopyFeedback(false), 2000);
   };
@@ -107,31 +113,28 @@ export const TeamWorkspaceView: React.FC<TeamWorkspaceViewProps> = ({ onNavigate
   if (activeWorkspace) {
     const isOwner = user?.id === activeWorkspace.ownerUserId;
     return (
-      <div className="w-full px-6 lg:px-12 py-10 max-w-6xl mx-auto flex flex-col gap-10">
-        <div className="flex flex-col gap-3">
-          <div className="flex items-center gap-3">
-            <span className="px-2.5 py-1 bg-black rounded text-white font-mono text-xs uppercase tracking-wider">
-              Step 1 of 4
-            </span>
-            <span className="font-mono text-xs text-white uppercase tracking-wider">
-              Workspace setup
-            </span>
+      <div className="page">
+        <div className="flex flex-wrap items-end justify-between gap-5">
+          <div className="page-heading">
+            <span className="eyebrow">Workspace</span>
+            <h1 className="page-title">{activeWorkspace.name}</h1>
+            <p className="font-mono text-sm break-all">{activeWorkspace.repo.fullName}</p>
           </div>
-          <h1 className="text-3xl sm:text-4xl text-white font-semibold tracking-tight">{activeWorkspace.name}</h1>
-          <p className="text-sm sm:text-base text-white max-w-2xl leading-relaxed">
-            Bound to <span className="font-mono text-white">{activeWorkspace.repo.fullName}</span> — invites are verified
-            server-side, and every member shares this workspace's live agent mesh.
-          </p>
+          <div className="flex flex-wrap gap-3">
+            <button className="secondary-action" onClick={() => onNavigate('pair-agent')}><KeyRound size={16} /> Pair a device</button>
+            <button className="primary-action" onClick={() => onNavigate('agent-fleet-dashboard')}>Open dashboard <ArrowRight size={16} /></button>
+          </div>
         </div>
+        {createError && <p role="alert">{createError}</p>}
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-stretch">
           {/* Workspace card */}
-          <div className="bg-black border border-white/25 rounded-xl p-5 sm:p-8 flex flex-col justify-between">
+          <div className="panel justify-between">
             <div className="flex flex-col gap-6">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex flex-col gap-1.5">
-                  <span className="font-mono text-xs text-white uppercase tracking-wider">Workspace</span>
-                  <h2 className="text-xl text-white font-semibold">{activeWorkspace.name}</h2>
+                  <span className="font-mono text-xs text-white uppercase tracking-wider">Access</span>
+                  <h2 className="text-xl text-white font-semibold">Team members</h2>
                 </div>
                 <span className="px-2.5 py-1 rounded-full bg-black border border-white/30 font-mono text-[11px] text-white">
                   {activeWorkspace.repo.private ? 'PRIVATE REPO' : 'PUBLIC REPO'}
@@ -165,7 +168,7 @@ export const TeamWorkspaceView: React.FC<TeamWorkspaceViewProps> = ({ onNavigate
               {/* Real members */}
               <div className="flex flex-col gap-2">
                 <span className="font-mono text-[11px] text-white uppercase">
-                  Members ({activeWorkspace.members.length}) — verified identities
+                  Members ({activeWorkspace.members.length})
                 </span>
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                   {activeWorkspace.members.map((member) => (
@@ -211,7 +214,7 @@ export const TeamWorkspaceView: React.FC<TeamWorkspaceViewProps> = ({ onNavigate
                       .map((w) => (
                         <button
                           key={w.id}
-                          onClick={() => select(w.id)}
+                          onClick={() => { setRevealedCode(null); setCreateError(null); select(w.id); }}
                           className="px-3 py-1.5 rounded-lg bg-black border border-white/30 text-white hover:text-white hover:border-white text-xs font-mono transition-colors cursor-pointer"
                         >
                           {w.name}
@@ -243,19 +246,18 @@ export const TeamWorkspaceView: React.FC<TeamWorkspaceViewProps> = ({ onNavigate
           </div>
 
           {/* Invite code card */}
-          <div className="bg-black border border-white/25 rounded-xl p-5 sm:p-8 flex flex-col justify-between">
+          <div className="panel justify-between">
             <div className="flex flex-col gap-6">
               <div className="flex flex-col gap-1.5">
                 <span className="font-mono text-xs text-white uppercase tracking-wider">Invite Code</span>
                 <h2 className="text-xl text-white font-semibold">Bring teammates in</h2>
                 <p className="text-xs sm:text-sm text-white mt-1 leading-relaxed">
-                  The 6-digit code is generated server-side and only ever shown once. Rotate it any time — the old code
-                  stops working immediately.
+                  Share the six-digit code privately. Generating a new code invalidates the previous one.
                 </p>
               </div>
 
               {revealedCode ? (
-                <div className="flex items-center justify-between bg-black border border-white/30 px-5 py-4 rounded-md">
+                <div className="flex flex-wrap gap-3 items-center justify-between bg-black border border-white/30 px-4 py-4 rounded-md">
                   <div className="text-2xl font-mono font-medium text-white tracking-widest select-all">
                     {revealedCode.slice(0, 3)} • {revealedCode.slice(3)}
                   </div>
@@ -269,7 +271,7 @@ export const TeamWorkspaceView: React.FC<TeamWorkspaceViewProps> = ({ onNavigate
                 </div>
               ) : (
                 <div className="p-4 bg-black border border-white/20 rounded-md font-mono text-xs text-white leading-relaxed">
-                  The current code is hidden (stored hashed on the server). Rotate it to reveal a fresh one.
+                  Your current code is hidden.
                 </div>
               )}
 
@@ -279,7 +281,7 @@ export const TeamWorkspaceView: React.FC<TeamWorkspaceViewProps> = ({ onNavigate
                 className="flex items-center justify-center gap-2 w-full py-3 bg-black hover:bg-white/10 text-white rounded-md text-sm font-mono transition-colors cursor-pointer border border-white/40 disabled:border-dashed disabled:cursor-not-allowed"
               >
                 <span className="material-symbols-outlined text-[18px]">cached</span>
-                <span>{revealedCode ? 'Rotate & show new code' : 'Reveal a new code'}</span>
+                <span>{revealedCode ? 'Rotate & show new code' : 'Generate new code'}</span>
               </button>
 
               <div className="p-3 bg-black border border-white/20 rounded-md font-mono text-[11px] text-white leading-relaxed">
@@ -289,10 +291,10 @@ export const TeamWorkspaceView: React.FC<TeamWorkspaceViewProps> = ({ onNavigate
 
             <div className="pt-8">
               <button
-                onClick={() => select(null)}
+                onClick={() => { setRevealedCode(null); setCreateError(null); select(null); }}
                 className="w-full py-2.5 rounded-md border border-white/40 text-white hover:text-white hover:border-white text-xs font-mono transition-colors cursor-pointer"
               >
-                Create or join another workspace instead
+                Create or join another workspace
               </button>
             </div>
           </div>
@@ -303,25 +305,22 @@ export const TeamWorkspaceView: React.FC<TeamWorkspaceViewProps> = ({ onNavigate
 
   // ── No workspace yet: create or join ─────────────────────────────────────
   return (
-    <div className="w-full px-6 lg:px-12 py-10 max-w-6xl mx-auto flex flex-col gap-10">
-      {/* Header */}
-      <div className="flex flex-col gap-3">
-        <div className="flex items-center gap-3">
-          <span className="px-2.5 py-1 bg-black rounded text-white font-mono text-xs uppercase tracking-wider">
-            Step 1 of 4
-          </span>
-          <span className="font-mono text-xs text-white uppercase tracking-wider">
-            Workspace setup
-          </span>
-        </div>
-
-        <h1 className="text-3xl sm:text-4xl text-white font-semibold tracking-tight">Team &amp; Workspace</h1>
-
-        <p className="text-sm sm:text-base text-white max-w-2xl leading-relaxed">
-          Connect a repository or join your team with an invite code.
-        </p>
+    <div className="page">
+      <div className="page-heading">
+        <span className="eyebrow">Workspace setup</span>
+        <h1 className="page-title">Where will you work?</h1>
+        <p>Connect a repository or join your team with an invite code.</p>
       </div>
-
+      {workspaces.length > 0 && (
+        <div className="flex flex-wrap gap-3 items-center">
+          <span className="eyebrow mr-3">Your workspaces</span>
+          {workspaces.map(w => (
+            <button key={w.id} className="secondary-action break-all" onClick={() => select(w.id)}>
+              {w.name}<ArrowRight size={16} />
+            </button>
+          ))}
+        </div>
+      )}
       {createError ? (
         <div role="alert" className="px-4 py-3 rounded-md border border-white/40 bg-black text-white text-xs leading-relaxed">
           {createError}
@@ -330,10 +329,10 @@ export const TeamWorkspaceView: React.FC<TeamWorkspaceViewProps> = ({ onNavigate
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-stretch">
         {/* CARD 1: CREATE WORKSPACE */}
-        <div className="bg-black border border-white/25 rounded-xl p-5 sm:p-8 flex flex-col justify-between">
+        <div className="panel justify-between">
           <div className="flex flex-col gap-6">
             <div>
-              <span className="font-mono text-xs text-white uppercase tracking-wider">Option A</span>
+              <FolderPlus className="mb-5" size={26} strokeWidth={1.5} />
               <h2 className="text-xl text-white font-semibold mt-1">Create a workspace</h2>
               <p className="text-xs sm:text-sm text-white mt-1.5 leading-relaxed">
                 Choose a name and repository to get an invite code.
@@ -342,12 +341,12 @@ export const TeamWorkspaceView: React.FC<TeamWorkspaceViewProps> = ({ onNavigate
 
             <div className="flex flex-col gap-5">
               <div className="flex flex-col gap-2">
-                <label className="text-xs font-mono text-white uppercase">Workspace Name</label>
+                <label htmlFor="workspace-name" className="eyebrow">Workspace name</label>
                 <div className="flex items-center bg-black border border-white/30 rounded-md px-4 py-3 focus-within:border-white transition-colors">
                   <span className="material-symbols-outlined text-white text-[20px] mr-3">domain</span>
                   <input
                     type="text"
-                    value={name}
+                    id="workspace-name" value={name}
                     onChange={(e) => setName(e.target.value)}
                     maxLength={64}
                     placeholder="e.g. Core Platform"
@@ -358,9 +357,12 @@ export const TeamWorkspaceView: React.FC<TeamWorkspaceViewProps> = ({ onNavigate
 
               {/* REAL repository dropdown — your GitHub repos via /api/github/repos */}
               {user?.provider === 'github' ? <RepoSelect value={repo} onChange={setRepo} /> : (
-                <input aria-label="Repository (owner/repo)" placeholder="owner/repo" value={manualRepo}
+                <label className="flex flex-col gap-2">
+                  <span className="eyebrow">Repository</span>
+                  <input aria-label="Repository (owner/repo)" placeholder="owner/repo" value={manualRepo}
                   onChange={(event) => setManualRepo(event.target.value)}
-                  className="w-full rounded-lg bg-black border border-white/30 px-3 py-2 text-white" />
+                  className="w-full rounded-md bg-black border border-white/30 px-4 py-3 text-sm font-mono text-white" />
+                </label>
               )}
             </div>
           </div>
@@ -371,17 +373,17 @@ export const TeamWorkspaceView: React.FC<TeamWorkspaceViewProps> = ({ onNavigate
               disabled={busy || !name.trim() || !repoName}
               className="w-full flex items-center justify-center gap-2 py-4 bg-white hover:underline text-black font-semibold text-sm rounded-md transition-all cursor-pointer disabled:border-dashed disabled:cursor-not-allowed"
             >
-              <span>{busy ? 'Creating…' : 'Create Workspace'}</span>
+              <span>{busy ? 'Creating…' : 'Create workspace'}</span>
               <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
             </button>
           </div>
         </div>
 
         {/* CARD 2: JOIN WORKSPACE — server-verified 6-digit code */}
-        <div className="bg-black border border-white/25 rounded-xl p-5 sm:p-8 flex flex-col justify-between">
+        <div className="panel justify-between">
           <div className="flex flex-col gap-6">
             <div>
-              <span className="font-mono text-xs text-white uppercase tracking-wider">Option B</span>
+              <UsersRound className="mb-5" size={26} strokeWidth={1.5} />
               <h2 className="text-xl text-white font-semibold mt-1">Join a workspace</h2>
               <p className="text-xs sm:text-sm text-white mt-1.5 leading-relaxed">
                 Enter the six digits your teammate shared with you.
@@ -391,10 +393,19 @@ export const TeamWorkspaceView: React.FC<TeamWorkspaceViewProps> = ({ onNavigate
             <div className="flex flex-col gap-5">
               <div className="flex flex-col gap-2">
                 <label className="text-xs font-mono text-white uppercase">6-Digit Invite Code</label>
-                <div className="grid grid-cols-6 gap-3 py-2">
+                <div className="grid grid-cols-6 gap-2 py-2">
                   {joinCode.map((digit, index) => (
                     <input
                       key={index}
+                      aria-label={`Invite digit ${index + 1}`}
+                      onPaste={event => {
+                        const digits = event.clipboardData.getData('text').replace(/\D/g, '');
+                        if (digits.length !== 6) return;
+                        event.preventDefault();
+                        setJoinError(null);
+                        setJoinCode(digits.split(''));
+                        document.querySelectorAll<HTMLInputElement>('input[data-join-digit]')[5]?.focus();
+                      }}
                       type="text"
                       inputMode="numeric"
                       maxLength={1}
@@ -428,7 +439,7 @@ export const TeamWorkspaceView: React.FC<TeamWorkspaceViewProps> = ({ onNavigate
               disabled={busy || joinCodeValue.length !== 6}
               className="w-full flex items-center justify-center gap-2 py-4 bg-black hover:bg-white/10 text-white font-medium text-sm rounded-md transition-all cursor-pointer border border-white/40 disabled:border-dashed disabled:cursor-not-allowed"
             >
-              <span>{busy ? 'Verifying…' : 'Verify & Join Workspace'}</span>
+              <span>{busy ? 'Verifying…' : 'Join workspace'}</span>
               <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
             </button>
           </div>
