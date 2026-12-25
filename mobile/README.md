@@ -63,7 +63,7 @@ physical Android device with **Android 13+** (on-device STT requires it).
 
 ```powershell
 # 1. install dependencies
-npm install
+npm ci
 
 # 2. download the model (once, ~491 MB, never committed / never downloaded at runtime)
 Invoke-WebRequest -Uri "https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf" -OutFile "$env:USERPROFILE\Downloads\qwen2.5-0.5b-instruct-q4_k_m.gguf"
@@ -134,3 +134,6 @@ See [deployment setup](../interlock/DEPLOY.md#9-pair-the-native-app-with-a-web-w
 - On Node 24, run `npm test` and `npm run typecheck` in `mobile/`. The web
   suite also launches the actual mobile client against a local signed mesh and
   verifies claims in both directions.
+- For JavaScript-only CI checks, set `RNLLAMA_SKIP_POSTINSTALL=1` when running
+  `npm ci` to skip downloading the native LLM binaries. Leave it unset when
+  installing dependencies for a native build.

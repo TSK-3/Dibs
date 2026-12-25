@@ -56,6 +56,8 @@ jobs:
           NODE_ENV: production
       - run: npm ci
         working-directory: mobile
+        env:
+          RNLLAMA_SKIP_POSTINSTALL: '1'
       - run: npm run typecheck
         working-directory: mobile
       - run: npm test
