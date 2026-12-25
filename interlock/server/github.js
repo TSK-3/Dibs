@@ -1,8 +1,4 @@
-// server/github.js — GitHub REST access through the identity service's stored
-// OAuth access token. Public repositories only, by product decision: the
-// `read:user` scope that sign-in already grants is enough for `GET /user/repos`
-// to return the account's public repositories; private ones would require the
-// broad `repo` scope, which the console deliberately does not ask for.
+// Only the identity service sees the GitHub access token.
 import { ProviderError } from './providers.js';
 
 const GITHUB_API_BASE = 'https://api.github.com';
@@ -34,53 +30,37 @@ export function normalizeRepo(raw) {
   };
 }
 
-/**
- * List the repositories the signed-in account owns (public ones, given the
- * granted scopes), newest activity first. Pagination is capped so a huge
- * account cannot stall the request — the UI is a dropdown, not an export tool.
- */
-export async function listRepos({ accessToken, fetchImpl = fetch, perPage = 100, maxPages = 2 } = {}) {
-  if (!accessToken) {
-    throw new ProviderError('github_token_missing', 'no GitHub access token stored for this identity');
+// One bounded request per page. Never send the bearer token to a URL from
+// the browser or the Link header. GitHub's default affiliations include
+// owned, organization and collaborator repositories.
+export async function listRepoPage({ accessToken, fetchImpl = fetch, page = 1 } = {}) {
+  if (!accessToken) throw new ProviderError('github_token_missing', 'No stored GitHub token');
+  const url = new URL('/user/repos', GITHUB_API_BASE);
+  url.search = new URLSearchParams({
+    visibility: 'all', sort: 'updated', direction: 'desc', per_page: '100', page: String(page),
+  }).toString();
+  let response;
+  try {
+    response = await fetchImpl(url.href, {
+      headers: githubHeaders(accessToken), redirect: 'error', signal: AbortSignal.timeout(12000),
+    });
+  } catch {
+    throw new ProviderError('github_unreachable', 'GitHub repository request failed');
   }
-
-  const repos = [];
-  for (let page = 1; page <= maxPages; page += 1) {
-    const url =
-      `${GITHUB_API_BASE}/user/repos?sort=updated&direction=desc` +
-      `&affiliation=owner&per_page=${perPage}&page=${page}`;
-    let response;
-    try {
-      response = await fetchImpl(url, { headers: githubHeaders(accessToken) });
-    } catch (err) {
-      throw new ProviderError('github_unreachable', `github user/repos failed: ${err?.message ?? err}`);
-    }
-
-    if (response.status === 403 && response.headers?.get?.('x-ratelimit-remaining') === '0') {
-      throw new ProviderError('github_rate_limited', 'GitHub API rate limit exhausted');
-    }
-    if (response.status === 401 || response.status === 403) {
-      throw new ProviderError('github_token_rejected', `GitHub rejected the stored token (HTTP ${response.status})`);
-    }
-    if (!response.ok) {
-      throw new ProviderError('github_unreachable', `github user/repos → HTTP ${response.status}`);
-    }
-
-    const text = await response.text();
-    let body = null;
-    try {
-      body = text ? JSON.parse(text) : null;
-    } catch {
-      body = null;
-    }
-    if (!Array.isArray(body)) {
-      throw new ProviderError('github_unreachable', 'github user/repos returned a non-array body');
-    }
-    for (const raw of body) {
-      const repo = normalizeRepo(raw);
-      if (repo) repos.push(repo);
-    }
-    if (body.length < perPage) break; // last page
+  const header = name => response.headers?.get?.(name);
+  if (response.status === 429 || (response.status === 403 && (header('x-ratelimit-remaining') === '0' || header('retry-after')))) {
+    throw new ProviderError('github_rate_limited', 'GitHub API rate limit reached');
   }
-  return repos;
+  if (response.status === 401 || response.status === 403) {
+    throw new ProviderError('github_token_rejected', 'GitHub denied access');
+  }
+  if (!response.ok) throw new ProviderError('github_unreachable', 'GitHub repository request failed');
+  let body;
+  try { body = JSON.parse(await response.text()); } catch { body = null; }
+  if (!Array.isArray(body)) throw new ProviderError('github_unreachable', 'Invalid repository list');
+  return {
+    repos: body.map(normalizeRepo).filter(Boolean),
+    nextPage: /rel="next"/i.test(header('link') ?? '') ? page + 1 : null,
+    restricted: Boolean(header('x-github-sso')),
+  };
 }

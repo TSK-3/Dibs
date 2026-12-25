@@ -6,7 +6,7 @@ import { NavigationPath } from '../../types';
 import { RepoSummary } from '../../lib/githubClient';
 import { useAuth } from '../../auth/AuthContext';
 import { useWorkspace } from '../../state/WorkspaceContext';
-import { ArrowRight, FolderPlus, UsersRound, KeyRound } from 'lucide-react';
+import { ArrowRight, KeyRound } from 'lucide-react';
 import { RepoSelect } from './RepoSelect';
 
 interface TeamWorkspaceViewProps {
@@ -20,7 +20,8 @@ const formatWhen = (iso: string) => {
 
 export const TeamWorkspaceView: React.FC<TeamWorkspaceViewProps> = ({ onNavigate }) => {
   const { user } = useAuth();
-  const { activeWorkspace, workspaces, create, join, select, regenerateInvite, remove, busy } = useWorkspace();
+  const { activeWorkspace, workspaces, create, join, select, regenerateInvite, remove, busy, status } = useWorkspace();
+  const [mode, setMode] = useState<'create' | 'join'>('create');
   const [name, setName] = useState('');
   const [repo, setRepo] = useState<RepoSummary | null>(null);
   const [manualRepo, setManualRepo] = useState('');
@@ -32,6 +33,20 @@ export const TeamWorkspaceView: React.FC<TeamWorkspaceViewProps> = ({ onNavigate
   const [joinCode, setJoinCode] = useState<string[]>(['', '', '', '', '', '']);
   const [joinError, setJoinError] = useState<string | null>(null);
   const joinCodeValue = joinCode.join('');
+
+  if (status === 'loading') return <div role="status" className="page">Loading workspaces…</div>;
+
+  const chooseRepository = (next: RepoSummary) => {
+    const previous = repo?.fullName.split('/').pop();
+    if (activeWorkspace || !name.trim() || name === previous) setName(next.fullName.split('/').pop()!.slice(0, 64));
+    setRepo(next);
+    setCreateError(null);
+    setMode('create');
+    if (activeWorkspace) {
+      setRevealedCode(null);
+      select(null);
+    }
+  };
 
   const handleCreate = async () => {
     setCreateError(null);
@@ -165,6 +180,13 @@ export const TeamWorkspaceView: React.FC<TeamWorkspaceViewProps> = ({ onNavigate
                 </div>
               </div>
 
+              {user?.provider === 'github' && (
+                <div>
+                  <RepoSelect value={null} onChange={chooseRepository} />
+                  <p className="mt-2 text-xs">Choose a repository to start another workspace.</p>
+                </div>
+              )}
+
               {/* Real members */}
               <div className="flex flex-col gap-2">
                 <span className="font-mono text-[11px] text-white uppercase">
@@ -237,7 +259,7 @@ export const TeamWorkspaceView: React.FC<TeamWorkspaceViewProps> = ({ onNavigate
               ) : null}
               <button
                 onClick={() => onNavigate('connect-agents')}
-                className="w-full flex items-center justify-center gap-2 py-4 bg-white hover:underline text-black font-semibold text-sm rounded-md transition-all cursor-pointer"
+                className="w-full flex items-center justify-center gap-2 py-4 bg-white text-black font-semibold text-sm rounded-md transition-all cursor-pointer"
               >
                 <span>Connect Agents</span>
                 <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
@@ -291,7 +313,7 @@ export const TeamWorkspaceView: React.FC<TeamWorkspaceViewProps> = ({ onNavigate
 
             <div className="pt-8">
               <button
-                onClick={() => { setRevealedCode(null); setCreateError(null); select(null); }}
+                onClick={() => { setRevealedCode(null); setCreateError(null); setName(''); setRepo(null); setManualRepo(''); setMode('create'); select(null); }}
                 className="w-full py-2.5 rounded-md border border-white/40 text-white hover:text-white hover:border-white text-xs font-mono transition-colors cursor-pointer"
               >
                 Create or join another workspace
@@ -303,148 +325,81 @@ export const TeamWorkspaceView: React.FC<TeamWorkspaceViewProps> = ({ onNavigate
     );
   }
 
-  // ── No workspace yet: create or join ─────────────────────────────────────
   return (
-    <div className="page">
-      <div className="page-heading">
-        <span className="eyebrow">Workspace setup</span>
-        <h1 className="page-title">Where will you work?</h1>
-        <p>Connect a repository or join your team with an invite code.</p>
+    <div className="mx-auto max-w-lg px-6 pt-12 sm:pt-20 pb-36">
+      <h1 className="text-center text-4xl font-semibold tracking-tight">Your workspace</h1>
+      <p className="text-center mt-3 text-base">Start with a repository or join your team.</p>
+      <div className="segmented mt-9" role="group" aria-label="Workspace action">
+        <button aria-pressed={mode === 'create'} onClick={() => setMode('create')}>Create</button>
+        <button aria-pressed={mode === 'join'} onClick={() => setMode('join')}>Join with code</button>
       </div>
-      {workspaces.length > 0 && (
-        <div className="flex flex-wrap gap-3 items-center">
-          <span className="eyebrow mr-3">Your workspaces</span>
-          {workspaces.map(w => (
-            <button key={w.id} className="secondary-action break-all" onClick={() => select(w.id)}>
-              {w.name}<ArrowRight size={16} />
-            </button>
+      <form hidden={mode !== 'create'} className="mt-8 space-y-6"
+        onSubmit={event => { event.preventDefault(); if (!busy && name.trim() && repoName) void handleCreate(); }}>
+        {user?.provider === 'github' ? <RepoSelect value={repo} onChange={chooseRepository} /> : (
+          <label className="flex flex-col gap-2">
+            <span className="text-sm font-medium">Repository</span>
+            <input aria-label="Repository (owner/repo)" placeholder="owner/repo" value={manualRepo}
+              onChange={event => setManualRepo(event.target.value)} className="field" />
+          </label>
+        )}
+        <label className="flex flex-col gap-2">
+          <span className="text-sm font-medium">Workspace name</span>
+          <input value={name} onChange={event => setName(event.target.value)} maxLength={64}
+            placeholder="Core Platform" className="field" />
+        </label>
+        {createError && <p role="alert" className="text-sm">{createError}</p>}
+        <button type="submit" className="primary-action w-full" disabled={busy || !name.trim() || !repoName}>
+          {busy ? 'Creating…' : 'Create workspace'} <ArrowRight size={17} />
+        </button>
+      </form>
+      <div hidden={mode !== 'join'} className="mt-8 space-y-6">
+        <p className="text-sm font-medium">Enter or paste your six-digit invite code.</p>
+        <div className="grid grid-cols-6 gap-2">
+          {joinCode.map((digit, index) => (
+            <input
+              key={index}
+              aria-label={`Invite digit ${index + 1}`}
+              onPaste={event => {
+                const digits = event.clipboardData.getData('text').replace(/\D/g, '');
+                if (digits.length !== 6) return;
+                event.preventDefault();
+                setJoinError(null);
+                setJoinCode(digits.split(''));
+                document.querySelectorAll<HTMLInputElement>('input[data-join-digit]')[5]?.focus();
+              }}
+              type="text"
+              inputMode="numeric"
+              maxLength={1}
+              value={digit}
+              onChange={(e) => handleJoinDigit(index, e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === 'Backspace' && !joinCode[index] && index > 0) {
+                  const prev = document.querySelectorAll<HTMLInputElement>('input[data-join-digit]');
+                  prev[index - 1]?.focus();
+                }
+                if (e.key === 'Enter') void handleJoin();
+              }}
+              data-join-digit
+              className="h-14 text-center text-xl font-mono font-semibold bg-black border border-white/40 text-white rounded-md outline-none focus:border-white focus:bg-white/10 transition-all"
+            />
           ))}
         </div>
-      )}
-      {createError ? (
-        <div role="alert" className="px-4 py-3 rounded-md border border-white/40 bg-black text-white text-xs leading-relaxed">
-          {createError}
-        </div>
-      ) : null}
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-8 items-stretch">
-        {/* CARD 1: CREATE WORKSPACE */}
-        <div className="panel justify-between">
-          <div className="flex flex-col gap-6">
-            <div>
-              <FolderPlus className="mb-5" size={26} strokeWidth={1.5} />
-              <h2 className="text-xl text-white font-semibold mt-1">Create a workspace</h2>
-              <p className="text-xs sm:text-sm text-white mt-1.5 leading-relaxed">
-                Choose a name and repository to get an invite code.
-              </p>
-            </div>
-
-            <div className="flex flex-col gap-5">
-              <div className="flex flex-col gap-2">
-                <label htmlFor="workspace-name" className="eyebrow">Workspace name</label>
-                <div className="flex items-center bg-black border border-white/30 rounded-md px-4 py-3 focus-within:border-white transition-colors">
-                  <span className="material-symbols-outlined text-white text-[20px] mr-3">domain</span>
-                  <input
-                    type="text"
-                    id="workspace-name" value={name}
-                    onChange={(e) => setName(e.target.value)}
-                    maxLength={64}
-                    placeholder="e.g. Core Platform"
-                    className="w-full bg-transparent text-sm text-white outline-none font-mono"
-                  />
-                </div>
-              </div>
-
-              {/* REAL repository dropdown — your GitHub repos via /api/github/repos */}
-              {user?.provider === 'github' ? <RepoSelect value={repo} onChange={setRepo} /> : (
-                <label className="flex flex-col gap-2">
-                  <span className="eyebrow">Repository</span>
-                  <input aria-label="Repository (owner/repo)" placeholder="owner/repo" value={manualRepo}
-                  onChange={(event) => setManualRepo(event.target.value)}
-                  className="w-full rounded-md bg-black border border-white/30 px-4 py-3 text-sm font-mono text-white" />
-                </label>
-              )}
-            </div>
-          </div>
-
-          <div className="pt-8">
-            <button
-              onClick={handleCreate}
-              disabled={busy || !name.trim() || !repoName}
-              className="w-full flex items-center justify-center gap-2 py-4 bg-white hover:underline text-black font-semibold text-sm rounded-md transition-all cursor-pointer disabled:border-dashed disabled:cursor-not-allowed"
-            >
-              <span>{busy ? 'Creating…' : 'Create workspace'}</span>
-              <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
-            </button>
-          </div>
-        </div>
-
-        {/* CARD 2: JOIN WORKSPACE — server-verified 6-digit code */}
-        <div className="panel justify-between">
-          <div className="flex flex-col gap-6">
-            <div>
-              <UsersRound className="mb-5" size={26} strokeWidth={1.5} />
-              <h2 className="text-xl text-white font-semibold mt-1">Join a workspace</h2>
-              <p className="text-xs sm:text-sm text-white mt-1.5 leading-relaxed">
-                Enter the six digits your teammate shared with you.
-              </p>
-            </div>
-
-            <div className="flex flex-col gap-5">
-              <div className="flex flex-col gap-2">
-                <label className="text-xs font-mono text-white uppercase">6-Digit Invite Code</label>
-                <div className="grid grid-cols-6 gap-2 py-2">
-                  {joinCode.map((digit, index) => (
-                    <input
-                      key={index}
-                      aria-label={`Invite digit ${index + 1}`}
-                      onPaste={event => {
-                        const digits = event.clipboardData.getData('text').replace(/\D/g, '');
-                        if (digits.length !== 6) return;
-                        event.preventDefault();
-                        setJoinError(null);
-                        setJoinCode(digits.split(''));
-                        document.querySelectorAll<HTMLInputElement>('input[data-join-digit]')[5]?.focus();
-                      }}
-                      type="text"
-                      inputMode="numeric"
-                      maxLength={1}
-                      value={digit}
-                      onChange={(e) => handleJoinDigit(index, e.target.value)}
-                      onKeyDown={(e) => {
-                        if (e.key === 'Backspace' && !joinCode[index] && index > 0) {
-                          const prev = document.querySelectorAll<HTMLInputElement>('input[data-join-digit]');
-                          prev[index - 1]?.focus();
-                        }
-                        if (e.key === 'Enter') void handleJoin();
-                      }}
-                      data-join-digit
-                      className="h-14 text-center text-xl font-mono font-semibold bg-black border border-white/40 text-white rounded-md outline-none focus:border-white focus:bg-white/10 transition-all"
-                    />
-                  ))}
-                </div>
-              </div>
-
-              {joinError ? (
-                <div role="alert" className="px-3.5 py-3 rounded-md border border-white/40 bg-black text-white text-xs leading-relaxed">
-                  {joinError}
-                </div>
-              ) : null}
-            </div>
-          </div>
-
-          <div className="pt-8">
-            <button
-              onClick={handleJoin}
-              disabled={busy || joinCodeValue.length !== 6}
-              className="w-full flex items-center justify-center gap-2 py-4 bg-black hover:bg-white/10 text-white font-medium text-sm rounded-md transition-all cursor-pointer border border-white/40 disabled:border-dashed disabled:cursor-not-allowed"
-            >
-              <span>{busy ? 'Verifying…' : 'Join workspace'}</span>
-              <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
-            </button>
-          </div>
-        </div>
+        {joinError && <p role="alert" className="text-sm">{joinError}</p>}
+        <button className="primary-action w-full" disabled={busy || joinCodeValue.length !== 6} onClick={handleJoin}>
+          {busy ? 'Verifying…' : 'Join workspace'} <ArrowRight size={17} />
+        </button>
       </div>
+      {workspaces.length > 0 && (
+        <section className="mt-12 border-t border-white/25 pt-6">
+          <h2 className="font-semibold mb-3">Recent workspaces</h2>
+          {workspaces.map(w => (
+            <button key={w.id} className="flex w-full justify-between gap-3 py-3 text-left"
+              onClick={() => { setRevealedCode(null); setCreateError(null); select(w.id); }}>
+              <span className="truncate">{w.name}</span><ArrowRight size={18} />
+            </button>
+          ))}
+        </section>
+      )}
     </div>
   );
 };

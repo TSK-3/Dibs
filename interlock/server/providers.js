@@ -78,8 +78,7 @@ export const PROVIDERS = {
     authorizeUrl: 'https://github.com/login/oauth/authorize',
     tokenUrl: 'https://github.com/login/oauth/access_token',
     scopes: ['read:user', 'user:email'],
-    // Confidential web app: client_secret authenticates us, so no verifier is sent.
-    pkce: false,
+    pkce: true,
     authorizeParams: {},
     // Without this header GitHub answers form-encoded instead of JSON.
     tokenHeaders: { Accept: 'application/json' },

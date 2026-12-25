@@ -155,7 +155,7 @@ export const ConnectAgentsView: React.FC<ConnectAgentsViewProps> = ({ onNavigate
 
         <button
           onClick={() => onNavigate('agent-fleet-dashboard')}
-          className="w-full sm:w-auto px-6 py-3.5 bg-white text-black font-semibold text-sm rounded-md hover:underline transition-colors flex items-center justify-center gap-2 cursor-pointer"
+          className="w-full sm:w-auto px-6 py-3.5 bg-white text-black font-semibold text-sm rounded-md transition-colors flex items-center justify-center gap-2 cursor-pointer"
         >
           <span>Open dashboard</span>
           <span className="material-symbols-outlined text-[18px]">arrow_forward</span>

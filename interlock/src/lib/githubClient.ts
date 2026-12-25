@@ -1,5 +1,5 @@
-// src/lib/githubClient.ts — the SPA's only GitHub surface: repositories owned
-// by the signed-in account, served through the identity service's /api proxy.
+// src/lib/githubClient.ts — the SPA's only GitHub surface: repositories accessible
+// to the signed-in account, served through the identity service's /api proxy.
 import { apiGet } from './apiClient';
 
 export interface RepoSummary {
@@ -13,12 +13,11 @@ export interface RepoSummary {
   ownerLogin: string | null;
 }
 
-interface ReposResponse {
-  ok: true;
+interface RepoPage {
   repos: RepoSummary[];
+  nextPage: number | null;
+  privateAccess: boolean;
+  restricted: boolean;
 }
 
-export async function fetchRepos(): Promise<RepoSummary[]> {
-  const body = await apiGet<ReposResponse>('/github/repos');
-  return body.repos ?? [];
-}
+export const fetchRepoPage = (page: number) => apiGet<RepoPage>('/github/repos?page=' + page);

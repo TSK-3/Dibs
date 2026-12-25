@@ -21,7 +21,7 @@ import { DIST_DIR, DEFAULT_DATA_DIR } from './paths.js';
 import { UserStore } from './users.js';
 import { createSessionCodec, serializeCookie, clearCookie, parseCookies } from './session.js';
 import { PROVIDERS, ProviderError, describeProviders, getProvider, maskToken } from './providers.js';
-import { listRepos } from './github.js';
+import { listRepoPage } from './github.js';
 import { WorkspaceStore, publicWorkspace, validateWorkspaceInput } from './workspaces.js';
 import { PairingStore } from './pairing.js';
 import { createMeshAuth } from './meshAuth.js';
@@ -398,8 +398,10 @@ export function createApp(options = {}) {
       return redirectToClient(res, { error: `${provider.id}_not_configured`, provider: provider.id, returnTo });
     }
 
+    // The broad repo scope is optional. Never take arbitrary scopes from a URL.
+    const includePrivate = provider.id === 'github' && req.query.access === 'private';
     const authorizeUrl = buildAuthorizeUrl({
-      provider,
+      provider: includePrivate ? { ...provider, scopes: [...provider.scopes, 'repo'] } : provider,
       credentials,
       redirectUri: buildRedirectUri(provider.id, config.publicUrl),
       state,
@@ -482,7 +484,7 @@ export function createApp(options = {}) {
     }
   });
 
-  // ── GitHub integration: repositories owned by the signed-in account ──────
+  // ── GitHub integration: repositories accessible to this GitHub session ──────
   api.get('/github/repos', requireSession, async (req, res) => {
     if (req.authUser.provider !== 'github') {
       return res.status(403).json({ ok: false, error: 'not_github_session' });
@@ -494,9 +496,14 @@ export function createApp(options = {}) {
       return res.status(409).json({ ok: false, error: 'github_token_missing' });
     }
     try {
-      const repos = await listRepos({ accessToken: stored.accessToken, fetchImpl });
-      logger.info(`[github] repos: ${repos.length} repository(ies) for ${req.authUser.id}`);
-      return res.json({ ok: true, repos });
+      res.setHeader('Cache-Control', 'private, no-store');
+      const page = req.query.page ?? '1';
+      if (typeof page !== 'string' || !/^[1-9][0-9]{0,6}$/.test(page)) {
+        return res.status(400).json({ ok: false, error: 'invalid_page' });
+      }
+      const result = await listRepoPage({ accessToken: stored.accessToken, fetchImpl, page: Number(page) });
+      const privateAccess = (stored.scope ?? '').split(/[,\s]+/).includes('repo');
+      return res.json({ ok: true, ...result, privateAccess });
     } catch (err) {
       if (err instanceof ProviderError) {
         logger.warn(`[github] repos failed: ${err.code}: ${err.message}`);

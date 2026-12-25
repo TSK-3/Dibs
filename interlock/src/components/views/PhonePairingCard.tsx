@@ -54,11 +54,11 @@ export function PhonePairingCard({ workspaceId }: { workspaceId: string }) {
       </div>
       {bundle && (
         <div className="flex flex-col gap-2">
-          <button type="button" className="self-start text-sm underline" onClick={() => setVisible(!visible)}>
+          <button type="button" className="self-start text-sm subtle-action" onClick={() => setVisible(!visible)}>
             {visible ? 'Hide phone key' : 'Reveal phone key'}
           </button>
           {visible && <textarea aria-label="Phone pairing key" className="w-full font-mono text-xs p-3 bg-black text-white rounded-lg" readOnly value={bundle} onFocus={(event) => event.target.select()} />}
-          <button type="button" className="self-start text-sm underline text-white" onClick={async () => {
+          <button type="button" className="self-start text-sm subtle-action text-white" onClick={async () => {
             try { await navigator.clipboard.writeText(bundle); setNotice('Copied. Paste it into the phone app, then clear your clipboard.'); }
             catch { setNotice('Reveal and copy the complete key above.'); }
           }}>Copy phone key</button>

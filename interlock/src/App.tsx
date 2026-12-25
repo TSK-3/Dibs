@@ -72,7 +72,7 @@ const WorkspaceRequired: React.FC<{ onNavigate: (path: NavigationPath) => void }
     </p>
     <button
       onClick={() => onNavigate('team-workspace')}
-      className="px-6 py-3 bg-white text-black font-semibold text-sm rounded-md hover:underline transition-colors cursor-pointer"
+      className="px-6 py-3 bg-white text-black font-semibold text-sm rounded-md transition-colors cursor-pointer"
     >
       Set up a workspace
     </button>

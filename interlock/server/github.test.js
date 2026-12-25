@@ -8,7 +8,7 @@ import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 import { createApp } from './app.js';
-import { listRepos, normalizeRepo } from './github.js';
+import { listRepoPage, normalizeRepo } from './github.js';
 import { createLogger } from './logger.js';
 import { UserStore } from './users.js';
 import { createSessionCodec } from './session.js';
@@ -144,43 +144,55 @@ test('normalizeRepo maps GitHub JSON to the console shape and rejects junk', () 
   assert.equal(normalizeRepo({ id: 1 }), null);
 });
 
-test('listRepos normalizes pages, stops at a short page, and maps failures to codes', async () => {
-  const seen = [];
-  const fetchImpl = async (url) => {
-    seen.push(String(url));
-    if (seen.length === 1) return jsonResponse([SAMPLE_REPO]); // full page → fetch page 2
-    return jsonResponse([]); // short page → stop
+test('repository pages include private and organization access without a two-page limit', async () => {
+  const fetchImpl = async (target, init) => {
+    const url = new URL(target);
+    assert.equal(url.origin, 'https://api.github.com');
+    assert.equal(url.searchParams.get('visibility'), 'all');
+    assert.equal(url.searchParams.get('affiliation'), null);
+    assert.equal(url.searchParams.get('per_page'), '100');
+    assert.equal(init.headers.Authorization, 'Bearer tok');
+    const page = Number(url.searchParams.get('page'));
+    return jsonResponse([{ ...SAMPLE_REPO, id: page, full_name: 'team/project-' + page, private: true }],
+      200, page < 3 ? { link: '<https://api.github.com/user/repos?page=' + (page + 1) + '>; rel="next"' } : {});
   };
-  const repos = await listRepos({ accessToken: 'tok', fetchImpl, perPage: 100, maxPages: 2 });
-  assert.equal(repos.length, 1);
-  assert.equal(repos[0].fullName, 'octocat/interlock-monorepo');
-  assert.match(seen[0], /user\/repos\?sort=updated&direction=desc&affiliation=owner&per_page=100&page=1/);
+  let page = 1;
+  const names = [];
+  while (page && names.length < 4) {
+    const result = await listRepoPage({ accessToken: 'tok', fetchImpl, page });
+    assert.equal(result.repos[0].private, true);
+    names.push(result.repos[0].fullName);
+    page = result.nextPage;
+  }
+  assert.deepEqual(names, ['team/project-1', 'team/project-2', 'team/project-3']);
+});
 
+test('repository listing reports access and provider failures', async () => {
   await assert.rejects(
-    listRepos({ accessToken: null, fetchImpl }),
+    listRepoPage({ accessToken: null }),
     (err) => err.code === 'github_token_missing',
   );
 
-  const rejected = await listRepos({
+  const rejected = await listRepoPage({
     accessToken: 'tok',
     fetchImpl: async () => jsonResponse({}, 401),
   }).catch((err) => err);
   assert.equal(rejected.code, 'github_token_rejected');
 
-  const limited = await listRepos({
+  const limited = await listRepoPage({
     accessToken: 'tok',
     fetchImpl: async () => jsonResponse({}, 403, { 'x-ratelimit-remaining': '0' }),
   }).catch((err) => err);
   assert.equal(limited.code, 'github_rate_limited');
 
-  const unreachable = await listRepos({
+  const unreachable = await listRepoPage({
     accessToken: 'tok',
     fetchImpl: async () => { throw new Error('boom'); },
   }).catch((err) => err);
   assert.equal(unreachable.code, 'github_unreachable');
 });
 
-test('listRepos always uses the access token for the requesting identity', async () => {
+test('listRepoPage always uses the access token for the requesting identity', async () => {
   const seenTokens = [];
   const repoFor = {
     token_a: { ...SAMPLE_REPO, id: 501, full_name: 'alice/project' },
@@ -192,11 +204,11 @@ test('listRepos always uses the access token for the requesting identity', async
     return jsonResponse([repoFor[token]]);
   };
 
-  const alice = await listRepos({ accessToken: 'token_a', fetchImpl });
-  const bob = await listRepos({ accessToken: 'token_b', fetchImpl });
+  const alice = await listRepoPage({ accessToken: 'token_a', fetchImpl });
+  const bob = await listRepoPage({ accessToken: 'token_b', fetchImpl });
 
-  assert.deepEqual(alice.map((repo) => repo.fullName), ['alice/project']);
-  assert.deepEqual(bob.map((repo) => repo.fullName), ['bob/project']);
+  assert.deepEqual(alice.repos.map((repo) => repo.fullName), ['alice/project']);
+  assert.deepEqual(bob.repos.map((repo) => repo.fullName), ['bob/project']);
   assert.deepEqual(seenTokens, ['token_a', 'token_b']);
 });
 
@@ -268,3 +280,25 @@ test('a Google session is refused (403) and a GitHub session without a stored to
   }
 });
 
+
+test('private access requires an explicit OAuth choice and repository pages stay session-bound', async () => {
+  const { fetchImpl, requests } = stubGithub();
+  const h = await harness({ fetchImpl });
+  try {
+    const start = await h.get('/api/auth/github/start?access=private');
+    const url = new URL(start.headers.get('location'));
+    assert.equal(url.searchParams.get('scope'), 'read:user user:email repo');
+    const session = await h.signIn();
+    const headers = { cookie: `il_session=${session}` };
+    assert.equal((await h.get('/api/github/repos?page=0', { headers })).status, 400);
+    const response = await h.get('/api/github/repos?page=3', { headers });
+    assert.match(response.headers.get('cache-control'), /no-store/);
+    assert.equal(new URL(requests.at(-1)).searchParams.get('page'), '3');
+    const body = await response.json();
+    assert.equal(body.privateAccess, false);
+    assert.equal(body.nextPage, null);
+    assert.ok(!JSON.stringify(body).includes('gho_test_token'));
+  } finally {
+    await h.close();
+  }
+});

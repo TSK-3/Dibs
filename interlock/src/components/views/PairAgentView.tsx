@@ -54,7 +54,7 @@ const CopyButton: React.FC<{ label: string; getText: () => string; className?: s
   return (
     <button
       onClick={() => void handleCopy()}
-      className={className ?? 'flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white text-black font-semibold text-xs hover:underline transition-colors cursor-pointer'}
+      className={className ?? 'flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-white text-black font-semibold text-xs transition-colors cursor-pointer'}
     >
       <span className="material-symbols-outlined text-[16px]">{copied ? 'check' : 'content_copy'}</span>
       <span>{copied ? 'Copied!' : label}</span>
@@ -116,7 +116,7 @@ export const PairAgentView: React.FC<PairAgentViewProps> = ({ onNavigate }) => {
         </p>
         <button
           onClick={() => onNavigate('team-workspace')}
-          className="px-6 py-3 bg-white text-black font-semibold text-sm rounded-md hover:underline transition-colors cursor-pointer"
+          className="px-6 py-3 bg-white text-black font-semibold text-sm rounded-md transition-colors cursor-pointer"
         >
           Set up a workspace
         </button>
@@ -156,7 +156,7 @@ export const PairAgentView: React.FC<PairAgentViewProps> = ({ onNavigate }) => {
                 <h2 className="text-xl text-white font-semibold mt-1">Coding agent configuration</h2>
               </div>
               <div className="flex flex-wrap gap-3">
-                <button className="text-sm underline underline-offset-4" aria-pressed={visible}
+                <button className="text-sm subtle-action" aria-pressed={visible}
                   onClick={() => setVisible(!visible)}>{visible ? 'Hide credentials' : 'Show credentials'}</button>
                 <CopyButton label="Copy config" getText={() => configText} />
               </div>
@@ -253,7 +253,7 @@ export const PairAgentView: React.FC<PairAgentViewProps> = ({ onNavigate }) => {
             </p>
             <button
               onClick={() => onNavigate('agent-fleet-dashboard')}
-              className="flex items-center gap-2 px-6 py-3 bg-white text-black font-semibold text-sm rounded-md hover:underline transition-colors cursor-pointer"
+              className="flex items-center gap-2 px-6 py-3 bg-white text-black font-semibold text-sm rounded-md transition-colors cursor-pointer"
             >
               <span>Open Fleet Dashboard</span>
               <span className="material-symbols-outlined text-[18px]">arrow_forward</span>

@@ -110,7 +110,7 @@ const SessionPanel: React.FC<AuthViewProps> = ({ onNavigate }) => {
           <button
             type="button"
             onClick={() => onNavigate('team-workspace')}
-            className="flex-1 h-11 rounded-md bg-white text-black font-semibold text-sm hover:underline transition-colors cursor-pointer"
+            className="flex-1 h-11 rounded-md bg-white text-black font-semibold text-sm transition-colors cursor-pointer"
           >
             Back to workspace
           </button>
@@ -166,18 +166,14 @@ export const AuthView: React.FC<AuthViewProps> = ({ onNavigate }) => {
     );
   }
 
-  const ready = providers.filter(p => p.configured && (p.id !== 'demo' || p.demo));
+  const ready = providers.filter(p => p.configured && (p.id !== 'demo' || p.demo))
+    .sort((a, b) => Number(b.id === 'github') - Number(a.id === 'github'));
   return (
-    <div className="mx-auto max-w-6xl min-h-[calc(100svh-4rem)] grid items-center gap-14 px-5 py-12 sm:px-10 lg:grid-cols-2 lg:gap-20">
-      <section className="@container flex flex-col items-start min-w-0">
-        <h1 className="font-display text-[clamp(2rem,13cqw,4.6rem)] tracking-[-0.06em] leading-[1.03]">
-          One workspace.<br />No overlap.
-        </h1>
-        <p className="mt-6 max-w-md text-base sm:text-lg leading-relaxed">
-          Claim files with your team and coding agents. Get an alert when two people start working on the same code.
-        </p>
-        <div className="mt-10 w-full max-w-sm flex flex-col gap-3">
-          <h2 className="flex items-center gap-2 text-sm font-medium"><LockKeyhole size={16} aria-hidden /> Sign in to Interlock</h2>
+    <div className="landing">
+      <section className="intro">
+        <h1>Claim a file.<br />Avoid conflicts.</h1>
+        <p>See what your teammates and coding agents are working on. Get notified when your edits overlap.</p>
+        <div className="mt-8 w-full max-w-sm flex flex-col gap-3">
           {error && <Banner tone="error" onDismiss={clearError}>{error}</Banner>}
           {notice && <Banner tone="notice">{notice}</Banner>}
           {!ready.length && (
@@ -186,11 +182,11 @@ export const AuthView: React.FC<AuthViewProps> = ({ onNavigate }) => {
               <button className="primary-action mt-4 w-full" onClick={() => window.location.reload()}>Retry sign-in</button>
             </div>
           )}
-          {ready.map(p => (
+          {ready.map((p, index) => (
             <button key={p.id} type="button" onClick={() => signIn(p.id)} disabled={busyProvider !== null}
-              className="flex items-center justify-center gap-3 rounded-md h-12 bg-white text-black text-sm font-semibold hover:underline cursor-pointer">
+              className={index === 0 ? 'primary-action' : 'secondary-action'}>
               <ProviderMark id={p.id} />
-              {busyProvider === p.id ? 'Signing in…' : p.demo ? 'Use local demo identity' : 'Sign in with ' + p.label}
+              {busyProvider === p.id ? 'Signing in…' : p.demo ? 'Use local demo identity' : 'Continue with ' + p.label}
             </button>
           ))}
           {ready.some(p => p.demo) && <p className="text-xs">Demo identity is available on this computer only.</p>}
@@ -205,7 +201,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onNavigate }) => {
 // Repeating the mark with clipped outlines lets each band cross the other once.
 function InterlockMark() {
   return (
-    <svg viewBox="0 0 480 290" className="w-full" aria-hidden="true">
+    <svg viewBox="0 0 480 290" className="brand-art" aria-hidden="true">
       <defs>
         <g id="band" fill="none" stroke="currentColor">
           <rect width="208" height="166" rx="54" stroke="black" strokeWidth="54" />
@@ -230,11 +226,11 @@ function ClaimExample() {
   const [owner, setOwner] = React.useState('Web');
   const [blocked, setBlocked] = React.useState(false);
   return (
-    <section id="example" aria-label="Interactive example" className="max-w-lg w-full mx-auto">
+    <section id="example" aria-label="Interactive example" className="w-full max-w-lg mx-auto">
       <InterlockMark />
-      <div className="mt-6 rounded-xl border border-white/30 p-5 sm:p-6">
+      <div className="mt-6 mx-auto max-w-sm">
         <div className="flex items-center justify-between gap-2 font-mono text-xs">
-          <span className="eyebrow">Claim example</span>
+          <span className="text-sm font-medium">Try a claim</span>
           <code>src/app.ts</code>
         </div>
         <div className="my-4 grid grid-cols-2 gap-3">
@@ -242,13 +238,13 @@ function ClaimExample() {
             <button key={device} onClick={() => {
               setBlocked(Boolean(owner && owner !== device));
               if (!owner || owner === device) setOwner(owner ? '' : device);
-            }} className={`flex items-center justify-center gap-2 py-3 rounded-md border text-sm ${owner === device ? 'bg-white border-white text-black' : 'border-white/40 hover:border-white'}`}>
+            }} className={`flex items-center justify-center gap-2 py-3 rounded-full border text-sm ${owner === device ? 'bg-white border-white text-black' : 'border-white/40 hover:border-white'}`}>
               {device === 'Web' ? <Monitor size={16} /> : <Smartphone size={16} />}
               {device} · {owner === device ? 'Release' : 'Claim'}
             </button>
           ))}
         </div>
-        <p className="text-sm" role="status">
+        <p className="text-sm text-center" role="status">
           {blocked ? 'Conflict. Release the file on ' + owner + ' first.' : owner ? owner + ' holds the claim.' : 'Available to either device.'}
         </p>
       </div>

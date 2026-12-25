@@ -107,7 +107,7 @@ function stubProviders() {
     if (target === PROVIDERS.github.tokenUrl) {
       const body = new URLSearchParams(init.body);
       assert.equal(body.get('client_id'), 'github-client-id');
-      assert.equal(body.get('code_verifier'), null, 'GitHub uses the confidential-client flow');
+      seen.codeVerifier = body.get('code_verifier');
       return jsonResponse({ access_token: 'github-access-token', token_type: 'bearer', scope: 'read:user,user:email' });
     }
     if (target === 'https://api.github.com/user') {
@@ -438,7 +438,7 @@ test('GitHub sign-in uses the confidential-client flow and the verified-email fa
     const authorize = new URL(start.headers.get('location'));
     assert.equal(authorize.origin + authorize.pathname, 'https://github.com/login/oauth/authorize');
     assert.equal(authorize.searchParams.get('scope'), 'read:user user:email');
-    assert.equal(authorize.searchParams.get('code_challenge'), null, 'no PKCE on the confidential-client flow');
+    assert.equal(authorize.searchParams.get('code_challenge_method'), 'S256');
 
     const stateCookie = cookieValue(start, 'il_oauth_state');
     const pending = readStatePayload(stateCookie);
@@ -446,6 +446,9 @@ test('GitHub sign-in uses the confidential-client flow and the verified-email fa
       headers: { cookie: `il_oauth_state=${stateCookie}` },
     });
     assert.equal(new URL(callback.headers.get('location')).searchParams.get('auth'), 'success');
+
+    assert.equal(seen.codeVerifier, pending.verifier);
+    assert.equal(authorize.searchParams.get('code_challenge'), base64url(crypto.createHash('sha256').update(seen.codeVerifier).digest()));
 
     const me = await h.get('/api/auth/me', { headers: { cookie: `il_session=${cookieValue(callback, 'il_session')}` } });
     const body = await me.json();

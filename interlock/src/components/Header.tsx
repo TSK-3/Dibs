@@ -27,7 +27,7 @@ export function Header({ currentPath, onNavigate, user, onSignOut, connection }:
     window.scrollTo(0, 0);
   };
   return (
-    <header className="fixed inset-x-0 top-0 z-50 bg-black border-b border-white/20"
+    <header className="fixed inset-x-0 top-0 z-50 bg-black/90 backdrop-blur-xl border-b border-white/15"
       onKeyDown={event => { if (event.key === 'Escape') setOpen(false); }}>
       <div className="mx-auto max-w-7xl h-16 px-5 sm:px-10 flex items-center justify-between gap-3">
         <button className="flex items-center gap-2.5" onClick={() => go(user ? 'team-workspace' : 'auth')}>
@@ -61,7 +61,7 @@ export function Header({ currentPath, onNavigate, user, onSignOut, connection }:
             </button>
             <button className="hidden lg:block" aria-label="Sign out" title="Sign out" onClick={onSignOut}><LogOut size={17} /></button>
           </div>
-        </> : <a href="#example" className="text-sm hover:underline underline-offset-4">Try an example ↘</a>}
+        </> : <a href="#example" className="text-sm subtle-action">Try a claim ↘</a>}
       </div>
     </header>
   );

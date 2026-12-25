@@ -114,7 +114,7 @@ Failures never leak: the SPA receives a stable error code (`state_mismatch`,
 | `GET` | `/api/auth/:provider/callback` | Exchange code, upsert identity, mint session (302) |
 | `GET` | `/api/auth/me` | Current session + profile (401 when signed out) |
 | `POST` | `/api/auth/logout` | Clear the session cookie |
-| `GET` | `/api/github/repos` | Public repositories owned by the signed-in GitHub account |
+| `GET` | `/api/github/repos` | One page of repositories available to this GitHub session |
 | `POST` | `/api/workspaces` | Create a workspace (returns the invite code **once**) |
 | `GET` | `/api/workspaces` | Workspaces the session owns or belongs to |
 | `GET` | `/api/workspaces/:id` | One workspace (members only) |
@@ -124,17 +124,29 @@ Failures never leak: the SPA receives a stable error code (`state_mismatch`,
 
 ## Workspaces & GitHub repositories
 
-After sign-in the service keeps the freshly exchanged provider access token,
-**encrypted at rest** (AES-256-GCM, key derived from the session secret) inside
-`.data/users.json`. That is what powers `GET /api/github/repos`: the account's
-**public** repositories, newest activity first. Private repositories are
-deliberately out of scope — listing them would require GitHub's broad `repo`
-scope, and the console does not ask for it.
+The server encrypts the GitHub access token at rest using the session secret.
+The browser requests `GET /api/github/repos?page=1` and continues until
+`nextPage` is null. The picker combines owned, organization and collaborator
+repositories, deduplicates by ID and searches names and descriptions.
+
+Default sign-in uses `read:user user:email`. To include private repositories,
+open **Missing private repositories?** and choose **Review access on GitHub**.
+This optional OAuth grant requests `repo`, which includes write access.
+Interlock only calls GitHub's read endpoints. Organization approval and SSO
+can limit what the user sees.
+
+For a staging deployment, register the exact branch origin followed by
+`/api/auth/github/callback` in a separate GitHub OAuth app. Set both
+`AUTH_PUBLIC_URL` and `APP_URL` to that origin in the branch's Preview scope.
+Add `GITHUB_CLIENT_ID`, `GITHUB_CLIENT_SECRET`, a random `SESSION_SECRET`
+of at least 32 characters, and a staging-only PostgreSQL `DATABASE_URL`.
+Redeploy Preview after changes. Verify `/api/health` reports GitHub configured
+before testing sign-in, search, selection and workspace creation.
 
 Workspaces bind a name to one repository plus members. The 6-digit invite code
 is generated server-side and shown exactly once; only its sha256 hash is stored,
-and joins are verified with a timing-safe comparison. Workspace state lives in
-`.data/workspaces.json` (git-ignored).
+and joins are verified with a timing-safe comparison. Workspace state lives in PostgreSQL on hosted deployments and
+`.data/workspaces.json` for local file-backed development.
 
 The sign-in gate also means the token only exists for sessions created **after**
 token persistence shipped — an older session must sign in once more before
@@ -209,8 +221,7 @@ provider that has no credentials.
   `localStorage`.
 - `state` and the PKCE verifier live in a signed, single-use cookie — a callback
   without it is rejected before the provider is ever contacted.
-- PKCE (`S256`) is used with Google; GitHub uses the confidential-client flow, so
-  `client_secret` never leaves the server.
+- Google and GitHub use PKCE (`S256`). Client secrets stay on the server.
 - `returnTo` accepts same-origin paths only, so the callback cannot be turned
   into an open redirect.
 - Production refuses to boot without a strong `SESSION_SECRET` and rate-limits

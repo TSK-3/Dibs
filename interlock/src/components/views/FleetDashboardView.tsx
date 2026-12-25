@@ -165,7 +165,7 @@ export const FleetDashboardView: React.FC<FleetDashboardViewProps> = () => {
             <button
               onClick={dismissInterrupt}
               autoFocus
-              className="mt-2 w-full py-4 bg-white text-black font-semibold text-sm rounded-md hover:underline transition-colors cursor-pointer"
+              className="mt-2 w-full py-4 bg-white text-black font-semibold text-sm rounded-md transition-colors cursor-pointer"
             >
               Got it — I'll pick different work
             </button>
@@ -177,7 +177,7 @@ export const FleetDashboardView: React.FC<FleetDashboardViewProps> = () => {
         <div className="page-heading">
           <span className="eyebrow">{activeWorkspace?.name}</span>
           <h1 className="page-title">{showingDemoData ? 'Example dashboard' : 'Dashboard'}</h1>
-          <button className="text-sm underline underline-offset-4" onClick={() => {
+          <button className="text-sm subtle-action" onClick={() => {
             setShowingDemoData(!showingDemoData);
             setFilter('all');
           }}>{showingDemoData ? 'Return to live workspace' : 'View example data'}</button>
@@ -215,7 +215,7 @@ export const FleetDashboardView: React.FC<FleetDashboardViewProps> = () => {
             onClick={() => setShowClaimModal(true)}
             disabled={showingDemoData || status !== 'online'}
             title={showingDemoData ? 'Return to live workspace to claim' : status !== 'online' ? 'Waiting for connection' : 'Claim a scope'}
-            className="flex items-center gap-1.5 px-4 py-2.5 bg-white text-black font-semibold text-xs font-mono rounded-md hover:underline transition-colors cursor-pointer disabled:border-dashed disabled:cursor-not-allowed"
+            className="flex items-center gap-1.5 px-4 py-2.5 bg-white text-black font-semibold text-xs font-mono rounded-md transition-colors cursor-pointer disabled:border-dashed disabled:cursor-not-allowed"
           >
             <span className="material-symbols-outlined text-[16px]">add</span>
             <span>Claim Scope</span>
