@@ -134,7 +134,7 @@ export const FleetDashboardView: React.FC<FleetDashboardViewProps> = () => {
     <div className="w-full px-6 lg:px-12 py-10 max-w-6xl mx-auto flex flex-col gap-10">
       {/* Toast */}
       {toastMessage && (
-        <div className="fixed top-20 right-8 z-50 bg-white text-[#121315] font-medium text-xs px-4 py-3 rounded-xl shadow-2xl flex items-center gap-2 border border-white">
+        <div className="fixed top-20 right-8 z-50 bg-white text-black font-medium text-xs px-4 py-3 rounded-md flex items-center gap-2 border border-white">
           <span className="material-symbols-outlined text-[18px]">check_circle</span>
           <span>{toastMessage}</span>
         </div>
@@ -144,26 +144,26 @@ export const FleetDashboardView: React.FC<FleetDashboardViewProps> = () => {
           this user. Full-screen, unmissable — the web equivalent of the phone
           buzz. Dismiss to acknowledge. */}
       {interrupt && (
-        <div className="fixed inset-0 z-[60] bg-[#93000a]/95 backdrop-blur-md flex items-center justify-center p-6">
-          <div className="w-full max-w-lg bg-[#171819] border-2 border-[#ffdad6] rounded-3xl p-8 shadow-2xl flex flex-col gap-5 text-center animate-pulse">
-            <div className="mx-auto w-16 h-16 rounded-full bg-[#93000a] flex items-center justify-center">
-              <span className="material-symbols-outlined text-[#ffdad6] text-[36px]">notification_important</span>
+        <div className="fixed inset-0 z-[60] bg-black backdrop-blur-md flex items-center justify-center p-6">
+          <div className="w-full max-w-lg bg-black border-2 border-white rounded-3xl p-5 sm:p-8 flex flex-col gap-5 text-center">
+            <div className="mx-auto w-16 h-16 rounded-full border border-white flex items-center justify-center">
+              <span className="material-symbols-outlined text-white text-[36px]">notification_important</span>
             </div>
             <div className="flex flex-col gap-1.5">
-              <span className="font-mono text-xs text-[#ffb4ab] uppercase tracking-widest">Scope collision — act now</span>
+              <span className="font-mono text-xs text-white uppercase tracking-widest">Scope collision — act now</span>
               <h2 className="text-2xl text-white font-semibold leading-snug">
                 {interrupt.from_user} is already working on{' '}
-                <span className="font-mono text-[#ffdad6]">{interrupt.scope}</span>
+                <span className="font-mono text-white">{interrupt.scope}</span>
               </h2>
-              <p className="text-sm text-[#c4c7c8] leading-relaxed">{interrupt.message}</p>
+              <p className="text-sm text-white leading-relaxed">{interrupt.message}</p>
               {interrupt.summary ? (
-                <p className="text-xs text-[#8e9192] font-mono mt-1 break-words">“{interrupt.summary}”</p>
+                <p className="text-xs text-white font-mono mt-1 break-words">“{interrupt.summary}”</p>
               ) : null}
             </div>
             <button
               onClick={dismissInterrupt}
               autoFocus
-              className="mt-2 w-full py-4 bg-white text-[#121315] font-semibold text-sm rounded-xl hover:bg-[#e2e2e2] transition-colors cursor-pointer shadow-lg"
+              className="mt-2 w-full py-4 bg-white text-black font-semibold text-sm rounded-md hover:underline transition-colors cursor-pointer"
             >
               Got it — I'll pick different work
             </button>
@@ -176,12 +176,12 @@ export const FleetDashboardView: React.FC<FleetDashboardViewProps> = () => {
         <div>
           <div className="flex items-center gap-2 mb-1">
             <span className="w-2 h-2 rounded-full bg-white animate-pulse"></span>
-            <span className="font-mono text-xs text-[#8e9192] uppercase tracking-wider">
+            <span className="font-mono text-xs text-white uppercase tracking-wider">
               Step 4 of 4 · Live Monitoring — {activeWorkspace?.name ?? ''}
             </span>
           </div>
           <h1 className="text-3xl sm:text-4xl text-white font-semibold tracking-tight">Fleet Dashboard</h1>
-          <p className="text-sm text-[#c4c7c8] mt-1">
+          <p className="text-sm text-white mt-1">
             {showingDemoData ? 'Demo data is shown until live agents connect.' : 'Real claims, real collisions, real interrupts — straight from the WebSocket backend.'}
           </p>
         </div>
@@ -190,7 +190,7 @@ export const FleetDashboardView: React.FC<FleetDashboardViewProps> = () => {
           <select
             value={filter}
             onChange={(e) => setFilter(e.target.value as 'all' | 'mine')}
-            className="bg-[#171819] border border-[#444748]/30 text-white font-mono text-xs px-3 py-2.5 rounded-xl focus:outline-none cursor-pointer"
+            className="bg-black border border-white/30 text-white font-mono text-xs px-3 py-2.5 rounded-md focus:outline-none cursor-pointer"
           >
             <option value="all">All claims ({displayClaims.length})</option>
             <option value="mine">My claims</option>
@@ -207,7 +207,7 @@ export const FleetDashboardView: React.FC<FleetDashboardViewProps> = () => {
                   /* denied or unsupported — the in-app overlay still fires */
                 }
               }}
-              className="flex items-center gap-1.5 px-3.5 py-2.5 bg-[#292a2b] text-[#c4c7c8] hover:text-white text-xs font-mono rounded-xl border border-[#444748]/40 hover:border-[#8e9192] transition-colors cursor-pointer"
+              className="flex items-center gap-1.5 px-3.5 py-2.5 bg-black text-white hover:text-white text-xs font-mono rounded-md border border-white/40 hover:border-white transition-colors cursor-pointer"
               title="Browser notifications land even when this tab is in the background"
             >
               <span className="material-symbols-outlined text-[16px]">notifications_active</span>
@@ -219,7 +219,7 @@ export const FleetDashboardView: React.FC<FleetDashboardViewProps> = () => {
             onClick={() => setShowClaimModal(true)}
             disabled={status !== 'online'}
             title={status !== 'online' ? 'Waiting for a live mesh connection (is the live backend running?)' : 'Post a real intent on the mesh'}
-            className="flex items-center gap-1.5 px-4 py-2.5 bg-white text-[#121315] font-semibold text-xs font-mono rounded-xl hover:bg-[#e2e2e2] transition-colors cursor-pointer shadow-sm disabled:opacity-50 disabled:cursor-not-allowed"
+            className="flex items-center gap-1.5 px-4 py-2.5 bg-white text-black font-semibold text-xs font-mono rounded-md hover:underline transition-colors cursor-pointer disabled:border-dashed disabled:cursor-not-allowed"
           >
             <span className="material-symbols-outlined text-[16px]">add</span>
             <span>Claim Scope</span>
@@ -230,25 +230,25 @@ export const FleetDashboardView: React.FC<FleetDashboardViewProps> = () => {
       {/* Real metrics */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-5">
         {statsCards.map((card) => (
-          <div key={card.label} className="p-6 bg-[#171819] border border-[#444748]/25 rounded-2xl flex flex-col justify-between shadow-sm">
-            <span className="font-mono text-xs text-[#8e9192] uppercase">{card.label}</span>
+          <div key={card.label} className="p-6 bg-black border border-white/25 rounded-xl flex flex-col justify-between">
+            <span className="font-mono text-xs text-white uppercase">{card.label}</span>
             <div className="mt-4">
               <span className="text-3xl font-bold text-white tracking-tight">{card.value}</span>
-              <span className="text-sm text-[#8e9192] font-mono ml-1.5">{card.suffix}</span>
+              <span className="text-sm text-white font-mono ml-1.5">{card.suffix}</span>
             </div>
           </div>
         ))}
       </div>
 
       {/* Scope matrix — live team claims */}
-      <div className="p-6 bg-[#171819] border border-[#444748]/25 rounded-2xl flex flex-col gap-4 shadow-sm">
-        <div className="flex items-center justify-between pb-2 border-b border-[#444748]/20">
+      <div className="p-6 bg-black border border-white/25 rounded-xl flex flex-col gap-4">
+        <div className="flex items-center justify-between pb-2 border-b border-white/20">
           <h2 className="text-base font-semibold text-white">Scope Matrix</h2>
-          <span className="text-xs font-mono text-[#8e9192]">{matrixRows.length} active scope(s)</span>
+          <span className="text-xs font-mono text-white">{matrixRows.length} active scope(s)</span>
         </div>
 
         {visibleClaims.length === 0 ? (
-          <div className="p-4 bg-[#0d0e0f] border border-[#444748]/20 rounded-xl font-mono text-xs text-[#8e9192]">
+          <div className="p-4 bg-black border border-white/20 rounded-md font-mono text-xs text-white">
             {status === 'online'
               ? 'No claims held yet — hit "Claim Scope" or launch an agent.'
               : 'Waiting for a live mesh connection…'}
@@ -257,7 +257,7 @@ export const FleetDashboardView: React.FC<FleetDashboardViewProps> = () => {
           <div className="overflow-x-auto">
             <table className="w-full text-left font-mono text-xs">
               <thead>
-                <tr className="text-[#8e9192] border-b border-[#444748]/20">
+                <tr className="text-white border-b border-white/20">
                   <th className="py-3 px-3">Scope</th>
                   <th className="py-3 px-3">Holder</th>
                   <th className="py-3 px-3">Intent</th>
@@ -266,27 +266,27 @@ export const FleetDashboardView: React.FC<FleetDashboardViewProps> = () => {
                   <th className="py-3 px-3 text-right">Action</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#444748]/20 text-[#e3e2e3]">
+              <tbody className="divide-y divide-white/20 text-white">
                 {visibleClaims.map((row) => {
                   const mine = row.user_id === userId;
                   return (
-                    <tr key={`${row.scope}::${row.user_id}`} className="hover:bg-[#1f2021]/50 transition-colors">
+                    <tr key={`${row.scope}::${row.user_id}`} className="hover:bg-white/10 transition-colors">
                       <td className="py-3.5 px-3 font-semibold text-white">{row.scope}</td>
-                      <td className="py-3.5 px-3 text-[#c4c7c8]">
+                      <td className="py-3.5 px-3 text-white">
                         {row.user_id}
                         {mine ? ' (you)' : ''}
                       </td>
-                      <td className="py-3.5 px-3 text-[#c4c7c8] max-w-[240px] truncate">{row.summary}</td>
+                      <td className="py-3.5 px-3 text-white max-w-[240px] truncate">{row.summary}</td>
                       <td className="py-3.5 px-3">
                         <span
                           className={`px-2 py-0.5 rounded text-[11px] font-medium ${
-                            mine ? 'bg-white text-[#121315]' : 'bg-[#292a2b] text-[#c4c7c8]'
+                            mine ? 'bg-white text-black' : 'bg-black text-white'
                           }`}
                         >
                           {mine ? 'MINE' : 'HELD'}
                         </span>
                       </td>
-                      <td className="py-3.5 px-3 text-[#8e9192]">{heldFor(row.received_at)}</td>
+                      <td className="py-3.5 px-3 text-white">{heldFor(row.received_at)}</td>
                       <td className="py-3.5 px-3 text-right">
                         {mine ? (
                           <button
@@ -294,7 +294,7 @@ export const FleetDashboardView: React.FC<FleetDashboardViewProps> = () => {
                               release(row.scope);
                               triggerToast(`Releasing ${row.scope}…`);
                             }}
-                            className="px-3 py-1 bg-[#292a2b] hover:bg-[#343536] text-white rounded text-xs transition-colors cursor-pointer border border-[#444748]/30"
+                            className="px-3 py-1 bg-black hover:bg-white/10 text-white rounded text-xs transition-colors cursor-pointer border border-white/30"
                           >
                             Release
                           </button>
@@ -304,7 +304,7 @@ export const FleetDashboardView: React.FC<FleetDashboardViewProps> = () => {
                               check(row.scope);
                               triggerToast(`Inspecting ${row.scope} — holders listed in the trace.`);
                             }}
-                            className="px-3 py-1 bg-[#292a2b] hover:bg-[#343536] text-[#c4c7c8] rounded text-xs transition-colors cursor-pointer border border-[#444748]/30"
+                            className="px-3 py-1 bg-black hover:bg-white/10 text-white rounded text-xs transition-colors cursor-pointer border border-white/30"
                           >
                             Inspect
                           </button>
@@ -320,30 +320,30 @@ export const FleetDashboardView: React.FC<FleetDashboardViewProps> = () => {
       </div>
 
       {/* Live wire trace */}
-      <div className="p-6 bg-[#0d0e0f] border border-[#444748]/25 rounded-2xl flex flex-col gap-3 shadow-sm">
-        <div className="flex items-center justify-between pb-2 border-b border-[#444748]/20">
+      <div className="p-6 bg-black border border-white/25 rounded-xl flex flex-col gap-3">
+        <div className="flex items-center justify-between pb-2 border-b border-white/20">
           <h2 className="text-base font-semibold text-white">Wire Trace</h2>
-          <span className="font-mono text-[10px] text-[#8e9192]">newest first · {displayTrace.length} event(s)</span>
+          <span className="font-mono text-[11px] text-white">newest first · {displayTrace.length} event(s)</span>
         </div>
         <div className="flex flex-col max-h-80 overflow-y-auto">
           {displayTrace.length === 0 ? (
-            <span className="py-4 text-center font-mono text-xs text-[#8e9192]">No traffic yet.</span>
+            <span className="py-4 text-center font-mono text-xs text-white">No traffic yet.</span>
           ) : (
             displayTrace.map((entry) => (
               <div key={entry.id} className="flex items-start gap-3 py-1.5 font-mono text-[11px]">
-                <span className="text-[#8e9192] shrink-0">{entry.at}</span>
+                <span className="text-white shrink-0">{entry.at}</span>
                 <span
                   className={`shrink-0 px-1.5 py-0.5 rounded ${
                     entry.severity === 'crit'
-                      ? 'bg-[#93000a]/40 text-[#ffdad6]'
+                      ? 'bg-black text-white'
                       : entry.severity === 'warn'
-                        ? 'bg-[#93000a]/20 text-[#ffb4ab]'
-                        : 'bg-[#292a2b] text-[#c4c7c8]'
+                        ? 'bg-black text-white'
+                        : 'bg-black text-white'
                   }`}
                 >
                   {entry.type}
                 </span>
-                <span className="text-[#c4c7c8] truncate">
+                <span className="text-white truncate">
                   {entry.type === 'interrupt'
                     ? `${entry.payload.from_user ?? '?'} → ${entry.payload.message ?? ''}`
                     : entry.type === 'ack'
@@ -365,62 +365,62 @@ export const FleetDashboardView: React.FC<FleetDashboardViewProps> = () => {
       {/* Claim modal — real post_intent */}
       {showClaimModal && (
         <div className="fixed inset-0 z-50 bg-black/70 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="w-full max-w-md bg-[#171819] border border-[#444748] rounded-2xl p-6 shadow-2xl flex flex-col gap-5">
-            <div className="flex items-center justify-between pb-2 border-b border-[#444748]/30">
+          <div className="w-full max-w-md bg-black border border-white/30 rounded-xl p-6 flex flex-col gap-5">
+            <div className="flex items-center justify-between pb-2 border-b border-white/30">
               <h3 className="text-white font-semibold text-lg">Claim a Scope</h3>
-              <button onClick={() => setShowClaimModal(false)} className="text-[#8e9192] hover:text-white cursor-pointer">
+              <button onClick={() => setShowClaimModal(false)} className="text-white hover:text-white cursor-pointer">
                 <span className="material-symbols-outlined text-[20px]">close</span>
               </button>
             </div>
 
-            <p className="text-xs text-[#c4c7c8] leading-relaxed">
+            <p className="text-xs text-white leading-relaxed">
               Publishes a real <span className="font-mono">post_intent</span> on the mesh. If someone already holds an
               overlapping scope, BOTH sides get an interrupt immediately.
             </p>
 
             <div className="flex flex-col gap-4 font-mono text-xs">
               <div className="flex flex-col gap-1.5">
-                <label className="text-[#8e9192] uppercase text-[10px]">Scope (module or module/file)</label>
+                <label className="text-white uppercase text-[11px]">Scope (module or module/file)</label>
                 <input
                   type="text"
                   value={newScope}
                   onChange={(e) => setNewScope(e.target.value)}
                   placeholder="auth or auth/login.tsx"
-                  className="bg-[#0d0e0f] border border-[#444748]/40 rounded-xl p-3 text-white outline-none focus:border-white"
+                  className="bg-black border border-white/40 rounded-md p-3 text-white outline-none focus:border-white"
                 />
               </div>
               <div className="flex flex-col gap-1.5">
-                <label className="text-[#8e9192] uppercase text-[10px]">Summary</label>
+                <label className="text-white uppercase text-[11px]">Summary</label>
                 <input
                   type="text"
                   value={newSummary}
                   onChange={(e) => setNewSummary(e.target.value)}
                   placeholder="Refactor token validation"
-                  className="bg-[#0d0e0f] border border-[#444748]/40 rounded-xl p-3 text-white outline-none focus:border-white"
+                  className="bg-black border border-white/40 rounded-md p-3 text-white outline-none focus:border-white"
                 />
               </div>
               <div className="flex flex-col gap-1.5">
-                <label className="text-[#8e9192] uppercase text-[10px]">Rationale (optional)</label>
+                <label className="text-white uppercase text-[11px]">Rationale (optional)</label>
                 <input
                   type="text"
                   value={newRationale}
                   onChange={(e) => setNewRationale(e.target.value)}
                   placeholder="Simplify the authorization flow"
-                  className="bg-[#0d0e0f] border border-[#444748]/40 rounded-xl p-3 text-white outline-none focus:border-white"
+                  className="bg-black border border-white/40 rounded-md p-3 text-white outline-none focus:border-white"
                 />
               </div>
             </div>
 
-            <div className="pt-2 flex items-center justify-end gap-3 border-t border-[#444748]/30">
+            <div className="pt-2 flex items-center justify-end gap-3 border-t border-white/30">
               <button
                 onClick={() => setShowClaimModal(false)}
-                className="px-4 py-2 bg-[#292a2b] text-[#c4c7c8] hover:text-white rounded-xl text-xs font-mono cursor-pointer"
+                className="px-4 py-2 bg-black text-white hover:text-white rounded-md text-xs font-mono cursor-pointer"
               >
                 Cancel
               </button>
               <button
                 onClick={handleBroadcast}
-                className="px-5 py-2.5 bg-white text-[#121315] font-semibold rounded-xl text-xs font-mono cursor-pointer"
+                className="px-5 py-2.5 bg-white text-black font-semibold rounded-md text-xs font-mono cursor-pointer"
               >
                 Broadcast Intent
               </button>

@@ -1,25 +1,12 @@
 import React from 'react';
 import { NavigationPath } from '../../types';
-import { BRAND_LOGO_URL } from '../../data/mockData';
+import { ArrowUpRight, LockKeyhole, Smartphone, Monitor, TriangleAlert, X } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import { formatTimestamp } from '../../lib/authClient';
 
 interface AuthViewProps {
   onNavigate: (path: NavigationPath) => void;
 }
-
-/**
- * Official Google "G" mark. Google's brand guidelines require the mark to keep
- * its own colours on a white button, so it is inlined verbatim, not themed.
- */
-const GoogleMark: React.FC = () => (
-  <svg className="w-5 h-5 shrink-0" viewBox="0 0 48 48" aria-hidden="true">
-    <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
-    <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.78 7.18l7.73 6c4.51-4.18 7.09-10.36 7.09-17.65z" />
-    <path fill="#FBBC05" d="M10.53 28.59c-.48-1.45-.76-2.99-.76-4.59s.27-3.14.76-4.59l-7.98-6.19C.92 16.46 0 20.12 0 24c0 3.88.92 7.54 2.56 10.78l7.97-6.19z" />
-    <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.89-5.81l-7.73-6c-2.15 1.45-4.92 2.3-8.16 2.3-6.26 0-11.57-4.22-13.47-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
-  </svg>
-);
 
 const GitHubMark: React.FC = () => (
   <svg className="w-5 h-5 shrink-0 fill-current" viewBox="0 0 24 24" aria-hidden="true">
@@ -34,7 +21,7 @@ const GitHubMark: React.FC = () => (
 const DemoMark: React.FC = () => <span className="material-symbols-outlined text-[18px]" aria-hidden="true">science</span>;
 
 const ProviderMark: React.FC<{ id: string }> = ({ id }) => {
-  if (id === 'google') return <GoogleMark />;
+  if (id === 'google') return <ArrowUpRight size={18} aria-hidden />;
   if (id === 'github') return <GitHubMark />;
   return <DemoMark />;
 };
@@ -46,22 +33,22 @@ const Banner: React.FC<{ tone: 'error' | 'notice'; children: React.ReactNode; on
 }) => (
   <div
     role={tone === 'error' ? 'alert' : 'status'}
-    className={`flex items-start gap-2.5 px-3.5 py-3 rounded-xl border text-xs leading-relaxed ${
+    className={`flex items-start gap-2.5 px-3.5 py-3 rounded-md border text-xs leading-relaxed ${
       tone === 'error'
-        ? 'bg-[#93000a]/15 border-[#ffb4ab]/40 text-[#ffdad6]'
-        : 'bg-[#1b1c1d] border-[#444748]/30 text-[#c4c7c8]'
+        ? 'bg-black border-white/40 text-white'
+        : 'bg-black border-white/30 text-white'
     }`}
   >
-    <span className="material-symbols-outlined text-[16px] mt-px">{tone === 'error' ? 'error' : 'passkey'}</span>
+    {tone === 'error' ? <TriangleAlert size={16} /> : <LockKeyhole size={16} />}
     <span className="flex-1">{children}</span>
     {onDismiss ? (
       <button
         type="button"
         onClick={onDismiss}
         aria-label="Dismiss message"
-        className="text-[#8e9192] hover:text-white transition-colors cursor-pointer"
+        className="text-white hover:text-white transition-colors cursor-pointer"
       >
-        <span className="material-symbols-outlined text-[16px]">close</span>
+        <X size={16} />
       </button>
     ) : null}
   </div>
@@ -85,36 +72,36 @@ const SessionPanel: React.FC<AuthViewProps> = ({ onNavigate }) => {
 
   return (
     <div className="w-full max-w-lg flex flex-col gap-4">
-      <div className="bg-[#171819] border border-[#444748]/30 rounded-2xl shadow-2xl p-8 flex flex-col gap-6">
+      <div className="bg-black border border-white/30 rounded-xl p-5 sm:p-8 flex flex-col gap-6">
         <div className="flex items-center gap-4">
           {user.avatarUrl ? (
             <img
               src={user.avatarUrl}
               alt=""
-              className="w-12 h-12 rounded-full border border-[#444748]/40 object-cover"
+              className="w-12 h-12 rounded-full border border-white/40 object-cover"
               referrerPolicy="no-referrer"
             />
           ) : (
-            <div className="w-12 h-12 rounded-full bg-[#292a2b] border border-[#444748]/40 flex items-center justify-center text-white font-semibold">
+            <div className="w-12 h-12 rounded-full bg-black border border-white/40 flex items-center justify-center text-white font-semibold">
               {user.name.slice(0, 1).toUpperCase()}
             </div>
           )}
           <div className="flex flex-col min-w-0">
             <span className="text-white font-semibold truncate">{user.name}</span>
-            <span className="font-mono text-[11px] text-[#8e9192] truncate">
+            <span className="font-mono text-[11px] text-white truncate">
               {user.email ?? user.username ?? user.providerLabel}
             </span>
           </div>
-          <span className="ml-auto px-2.5 py-1 rounded-full bg-[#1b1c1d] border border-[#444748]/30 font-mono text-[10px] text-white">
+          <span className="ml-auto px-2.5 py-1 rounded-full bg-black border border-white/30 font-mono text-[11px] text-white">
             {user.providerLabel.toUpperCase()}
           </span>
         </div>
 
-        <div className="flex flex-col divide-y divide-[#444748]/20 border-y border-[#444748]/20">
+        <div className="flex flex-col divide-y divide-white/20 border-y border-white/20">
           {rows.map((row) => (
             <div key={row.label} className="flex items-center justify-between gap-4 py-2.5">
-              <span className="font-mono text-[11px] text-[#8e9192] uppercase">{row.label}</span>
-              <span className={`text-xs text-[#e3e2e3] truncate ${row.mono ? 'font-mono' : ''}`}>{row.value}</span>
+              <span className="font-mono text-[11px] text-white uppercase">{row.label}</span>
+              <span className={`text-xs text-white truncate ${row.mono ? 'font-mono' : ''}`}>{row.value}</span>
             </div>
           ))}
         </div>
@@ -123,14 +110,14 @@ const SessionPanel: React.FC<AuthViewProps> = ({ onNavigate }) => {
           <button
             type="button"
             onClick={() => onNavigate('team-workspace')}
-            className="flex-1 h-11 rounded-xl bg-white text-[#121315] font-semibold text-sm hover:bg-[#e2e2e2] transition-colors cursor-pointer"
+            className="flex-1 h-11 rounded-md bg-white text-black font-semibold text-sm hover:underline transition-colors cursor-pointer"
           >
             Back to workspace
           </button>
           <button
             type="button"
             onClick={() => void signOut()}
-            className="h-11 px-4 rounded-xl bg-[#1b1c1d] border border-[#444748]/30 text-[#e3e2e3] text-sm font-medium hover:border-[#8e9192] transition-colors flex items-center gap-2 cursor-pointer"
+            className="h-11 px-4 rounded-md bg-black border border-white/30 text-white text-sm font-medium hover:border-white transition-colors flex items-center gap-2 cursor-pointer"
           >
             <span className="material-symbols-outlined text-[16px]">logout</span>
             Sign out
@@ -138,8 +125,8 @@ const SessionPanel: React.FC<AuthViewProps> = ({ onNavigate }) => {
         </div>
       </div>
 
-      <div className="bg-[#0d0e0f] border border-[#444748]/20 rounded-2xl p-5 flex flex-col gap-3">
-        <span className="font-mono text-[10px] text-[#8e9192] uppercase">Switch account</span>
+      <div className="bg-black border border-white/20 rounded-xl p-5 flex flex-col gap-3">
+        <span className="font-mono text-[11px] text-white uppercase">Switch account</span>
         <div className="flex flex-col sm:flex-row gap-2">
           {providers.filter((p) => p.configured).map((provider) => (
             <button
@@ -147,14 +134,14 @@ const SessionPanel: React.FC<AuthViewProps> = ({ onNavigate }) => {
               type="button"
               disabled={busyProvider !== null}
               onClick={() => signIn(provider.id)}
-              className="flex-1 h-10 rounded-xl bg-[#1b1c1d] border border-[#444748]/30 text-[#e3e2e3] text-xs font-medium hover:border-[#8e9192] transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50"
+              className="flex-1 h-10 rounded-md bg-black border border-white/30 text-white text-xs font-medium hover:border-white transition-colors flex items-center justify-center gap-2 cursor-pointer disabled:border-dashed disabled:cursor-not-allowed"
             >
               <ProviderMark id={provider.id} />
               {provider.label}
             </button>
           ))}
         </div>
-        <p className="font-mono text-[10px] text-[#8e9192] leading-relaxed">
+        <p className="font-mono text-[11px] text-white leading-relaxed">
           SESSIONS ARE SIGNED WITH HMAC-SHA256, STORED IN AN HTTP-ONLY COOKIE, AND VALID FOR 12 HOURS
         </p>
       </div>
@@ -179,118 +166,65 @@ export const AuthView: React.FC<AuthViewProps> = ({ onNavigate }) => {
     );
   }
 
-  const loading = status === 'loading';
-  // Only providers the server can actually complete render as buttons.
-  const ready = providers.filter((p) => p.configured);
-
+  const ready = providers.filter(p => p.configured && (p.id !== 'demo' || p.demo));
   return (
-    <div className="min-h-[calc(100vh-4rem)] w-full flex items-center justify-center p-6">
-      <div className="flex flex-col w-full items-center justify-center max-w-md gap-4">
-        <div className="w-full bg-[#171819] border border-[#444748]/30 rounded-2xl shadow-2xl p-8 flex flex-col gap-6">
-          <div className="flex flex-col items-center text-center gap-2">
-            <div className="w-12 h-12 flex items-center justify-center p-2 rounded-xl bg-[#292a2b] border border-[#444748]/30">
-              <img
-                alt="Interlock Logo"
-                className="w-full h-full object-contain filter contrast-200"
-                src={BRAND_LOGO_URL}
-              />
-            </div>
-            <h1 className="text-2xl text-white font-semibold tracking-tight mt-2">Sign in to Interlock</h1>
-            <p className="text-xs text-[#c4c7c8] max-w-xs leading-relaxed">
-              Sign in with GitHub to create or join a team workspace.
-            </p>
+    <div className="mx-auto grid max-w-6xl min-h-[calc(100svh-4rem)] items-center gap-12 px-6 py-12 sm:px-12 lg:grid-cols-[1.25fr_1fr] lg:gap-24">
+      <section>
+        <h1 className="font-display text-5xl sm:text-7xl leading-[1.04]">One workspace.<br />No overlap.</h1>
+        <p className="mt-6 max-w-md text-base sm:text-lg leading-relaxed">
+          Claim files before you edit. See who’s working on them and release them when you’re done.
+        </p>
+        <ClaimExample />
+      </section>
+      <section className="row-start-1 lg:row-auto lg:border-l lg:border-white/25 lg:pl-14 lg:py-12 flex flex-col gap-5">
+        <LockKeyhole size={26} strokeWidth={1.5} aria-hidden />
+        <h2 className="text-3xl font-semibold tracking-tight">Sign in to Interlock</h2>
+        <p className="text-sm leading-relaxed">Create a workspace or join your team with an invite code.</p>
+        {error && <Banner tone="error" onDismiss={clearError}>{error}</Banner>}
+        {notice && <Banner tone="notice">{notice}</Banner>}
+        {!ready.length && (
+          <div role="status" className="border-y border-white/25 py-5 text-sm leading-relaxed">
+            <p>{providers.length ? 'Sign-in is waiting for a provider.' : 'Sign-in is temporarily unavailable.'} You can still try the example.</p>
+            <button className="mt-3 underline underline-offset-4 cursor-pointer" onClick={() => window.location.reload()}>Retry sign-in</button>
           </div>
-
-          {error ? (
-            <Banner tone="error" onDismiss={clearError}>
-              {error}
-            </Banner>
-          ) : null}
-          {notice ? <Banner tone="notice">{notice}</Banner> : null}
-
-          <div className="flex flex-col gap-3">
-            {providers.length === 0 && !loading ? (
-              <Banner tone="error">
-                The identity service is unreachable. Start it with{' '}
-                <span className="font-mono">npm run auth</span> (or{' '}
-                <span className="font-mono">npm run dev:full</span>).
-              </Banner>
-            ) : null}
-
-            {providers.length > 0 && ready.length === 0 ? (
-              <Banner tone="error">
-                No sign-in provider is configured yet. Add{' '}
-                <span className="font-mono">GITHUB_CLIENT_ID</span> /{' '}
-                <span className="font-mono">GITHUB_CLIENT_SECRET</span> (and/or{' '}
-                <span className="font-mono">GOOGLE_CLIENT_ID</span> /{' '}
-                <span className="font-mono">GOOGLE_CLIENT_SECRET</span>) to{' '}
-                <span className="font-mono">.env.local</span>, then restart the identity service.
-              </Banner>
-            ) : null}
-
-            {(() => {
-              const github = ready.find((provider) => provider.id === 'github');
-              const google = ready.find((provider) => provider.id === 'google');
-              const demo = ready.find((provider) => provider.id === 'demo' && provider.demo);
-              const busy = busyProvider !== null;
-              return (
-                <>
-                  {google ? (
-                    <button
-                      type="button"
-                      onClick={() => signIn('google')}
-                      disabled={busy || loading}
-                      className="w-full h-12 px-4 rounded-xl bg-white border border-[#444748]/30 text-[#121315] hover:bg-[#f0f0f0] text-sm font-semibold flex items-center justify-center gap-3 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-default"
-                    >
-                      <GoogleMark />
-                      {busyProvider === 'google' ? 'Signing in…' : 'Sign in with Google'}
-                    </button>
-                  ) : null}
-                  {github ? (
-                    <button
-                      type="button"
-                      onClick={() => signIn('github')}
-                      disabled={busy || loading}
-                      className="w-full h-12 px-4 rounded-xl bg-[#1b1c1d] border border-[#444748]/40 text-white hover:border-[#8e9192] text-sm font-semibold flex items-center justify-center gap-3 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-default"
-                    >
-                      <GitHubMark />
-                      {busyProvider === 'github' ? 'Signing in…' : 'Sign in with GitHub'}
-                    </button>
-                  ) : null}
-                  {demo ? (
-                    <button
-                      type="button"
-                      onClick={() => signIn('demo')}
-                      disabled={busy || loading}
-                      className="w-full h-11 px-4 rounded-xl bg-[#25344d] border border-[#7ca9e8]/40 text-[#e1efff] hover:border-[#a9c9f5] text-sm font-semibold flex items-center justify-center gap-3 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-default"
-                    >
-                      <DemoMark />
-                      {busyProvider === 'demo' ? 'Starting local demo…' : 'Use local demo identity'}
-                    </button>
-                  ) : null}
-                </>
-              );
-            })()}
-
-          </div>
-
-          <div className="flex flex-col gap-1.5 border-t border-[#444748]/20 pt-4">
-            <p className="font-mono text-[10px] text-[#8e9192] leading-relaxed">
-              OAUTH 2.0 AUTHORIZATION CODE{providers.some((p) => p.pkce) ? ' · PKCE S256' : ''} · STATE VALIDATED ·
-              HTTP-ONLY SESSION COOKIE
-            </p>
-            {ready.some((provider) => provider.demo) ? (
-              <p className="font-mono text-[10px] text-[#ffd68a] leading-relaxed">
-                LOCAL DEMO ONLY · LOOPBACK DEVELOPMENT · UNAVAILABLE IN PRODUCTION
-              </p>
-            ) : null}
-          </div>
-        </div>
-
-        {loading ? (
-          <p className="font-mono text-[10px] text-[#8e9192] uppercase">Checking for an existing session…</p>
-        ) : null}
-      </div>
+        )}
+        {ready.map(p => (
+          <button key={p.id} type="button" onClick={() => signIn(p.id)} disabled={busyProvider !== null}
+            className="flex items-center justify-center gap-3 rounded-md h-12 bg-white text-black text-sm font-semibold hover:underline cursor-pointer">
+            <ProviderMark id={p.id} />
+            {busyProvider === p.id ? 'Signing in…' : p.demo ? 'Use local demo identity' : 'Sign in with ' + p.label}
+          </button>
+        ))}
+        {ready.some(p => p.demo) && <p className="text-xs">Demo identity is available on this computer only.</p>}
+      </section>
     </div>
   );
 };
+
+// A self-contained illustration. It has no session, workspace or network access.
+function ClaimExample() {
+  const [owner, setOwner] = React.useState('Web');
+  const [blocked, setBlocked] = React.useState(false);
+  return (
+    <section aria-label="Interactive example" className="mt-10 max-w-md border-y border-white/30 py-5">
+      <div className="flex items-center justify-between gap-2 font-mono text-xs">
+        <span className="uppercase tracking-widest">Example</span>
+        <code>src/app.ts</code>
+      </div>
+      <div className="my-4 grid grid-cols-2 gap-3">
+        {['Web', 'Phone'].map(device => (
+          <button key={device} onClick={() => {
+            setBlocked(Boolean(owner && owner !== device));
+            if (!owner || owner === device) setOwner(owner ? '' : device);
+          }} className="flex items-center justify-center gap-2 py-3 rounded-md border border-white/40 hover:border-white cursor-pointer text-sm">
+            {device === 'Web' ? <Monitor size={16} /> : <Smartphone size={16} />}
+            {device} · {owner === device ? 'Release' : 'Claim'}
+          </button>
+        ))}
+      </div>
+      <p className="text-sm" role="status">
+        {blocked ? 'Conflict. Release the file on ' + owner + ' first.' : owner ? owner + ' holds the claim.' : 'Available to either device.'}
+      </p>
+    </section>
+  );
+}

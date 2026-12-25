@@ -1,33 +1,6 @@
 @import "tailwindcss";
 
 @theme {
-  --color-surface: #121315;
-  --color-surface-dim: #121315;
-  --color-surface-bright: #38393a;
-  --color-surface-container-lowest: #0d0e0f;
-  --color-surface-container-low: #1b1c1d;
-  --color-surface-container: #1f2021;
-  --color-surface-container-high: #292a2b;
-  --color-surface-container-highest: #343536;
-  --color-on-surface: #e3e2e3;
-  --color-on-surface-variant: #c4c7c8;
-  --color-outline: #8e9192;
-  --color-outline-variant: #444748;
-  --color-surface-tint: #c6c6c7;
-  --color-primary: #ffffff;
-  --color-on-primary: #1a1c1c;
-  --color-primary-fixed: #e2e2e2;
-  --color-primary-fixed-dim: #c6c6c7;
-  --color-secondary: #c6c6cf;
-  --color-on-secondary: #2f3037;
-  --color-secondary-container: #45464e;
-  --color-on-secondary-container: #b4b4bd;
-  --color-background: #121315;
-  --color-on-background: #e3e2e3;
-  --color-error: #ffb4ab;
-  --color-error-container: #93000a;
-  --color-on-error-container: #ffdad6;
-  
   --spacing-space-xs: 0.25rem;
   --spacing-space-sm: 0.5rem;
   --spacing-space-md: 1rem;
@@ -115,11 +88,13 @@
   -webkit-font-smoothing: antialiased;
 }
 
-/* Custom Scrollbar suppression */
-::-webkit-scrollbar {
-  display: none;
-}
-* {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
+
+@layer base {
+  html { color-scheme: dark; background: #000; color: #fff; }
+  :focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+  :disabled { cursor: not-allowed; }
+  button:disabled { outline: 1px dashed currentColor; outline-offset: 2px; }
+  input::placeholder, textarea::placeholder { color: #fff; opacity: 1; font-style: italic; }
+  img { filter: grayscale(1); }
+  h1, h2, code { overflow-wrap: anywhere; }
 }

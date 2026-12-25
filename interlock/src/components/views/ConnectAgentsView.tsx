@@ -12,10 +12,10 @@ interface ConnectAgentsViewProps {
 }
 
 const STATUS_STYLES: Record<string, string> = {
-  idle: 'text-[#8e9192]',
-  connecting: 'text-[#c4c7c8]',
+  idle: 'text-white',
+  connecting: 'text-white',
   online: 'text-white',
-  offline: 'text-[#ffdad6]',
+  offline: 'text-white',
 };
 
 export const ConnectAgentsView: React.FC<ConnectAgentsViewProps> = ({ onNavigate }) => {
@@ -64,29 +64,29 @@ export const ConnectAgentsView: React.FC<ConnectAgentsViewProps> = ({ onNavigate
       {/* Header */}
       <div className="flex flex-col gap-3">
         <div className="flex items-center gap-3">
-          <span className="px-2.5 py-1 bg-[#292a2b] rounded text-white font-mono text-xs uppercase tracking-wider">
+          <span className="px-2.5 py-1 bg-black rounded text-white font-mono text-xs uppercase tracking-wider">
             Step 2 of 4
           </span>
-          <span className="font-mono text-xs text-[#8e9192] uppercase tracking-wider">Agent Fleet Integration</span>
+          <span className="font-mono text-xs text-white uppercase tracking-wider">Agent Fleet Integration</span>
         </div>
 
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
             <h1 className="text-3xl sm:text-4xl text-white font-semibold tracking-tight">Connect Developer Agents</h1>
-            <p className="text-sm sm:text-base text-[#c4c7c8] mt-1 max-w-2xl leading-relaxed">
+            <p className="text-sm sm:text-base text-white mt-1 max-w-2xl leading-relaxed">
               This console is itself an agent on the live mesh. Launch any client below and it registers on the roster,
               claims scopes, and collides — for real — with everyone else in{' '}
               <span className="font-mono text-white">{activeWorkspace?.name ?? 'the workspace'}</span>.
             </p>
           </div>
 
-          <div className="flex items-center gap-2 self-start sm:self-auto px-3.5 py-1.5 bg-[#171819] border border-[#444748]/30 rounded-xl font-mono text-xs">
+          <div className="flex items-center gap-2 self-start sm:self-auto px-3.5 py-1.5 bg-black border border-white/30 rounded-md font-mono text-xs">
             <span
               className={`w-2 h-2 rounded-full ${
-                status === 'online' ? 'bg-white animate-pulse' : status === 'offline' ? 'bg-[#93000a]' : 'bg-[#8e9192]'
+                status === 'online' ? 'bg-white animate-pulse' : status === 'offline' ? 'border border-white' : 'border border-dashed border-white'
               }`}
             ></span>
-            <span className={STATUS_STYLES[status] ?? 'text-[#8e9192]'}>
+            <span className={STATUS_STYLES[status] ?? 'text-white'}>
               {status === 'online'
                 ? `${connectedCount} live on mesh`
                 : status === 'connecting'
@@ -100,14 +100,14 @@ export const ConnectAgentsView: React.FC<ConnectAgentsViewProps> = ({ onNavigate
       </div>
 
       {/* LIVE roster — real presence from the WebSocket backend */}
-      <div className="p-6 bg-[#171819] border border-[#444748]/25 rounded-2xl flex flex-col gap-4 shadow-sm">
+      <div className="p-6 bg-black border border-white/25 rounded-xl flex flex-col gap-4">
         <div className="flex items-center justify-between">
-          <span className="text-xs font-mono text-[#8e9192] uppercase tracking-wider">Live Roster</span>
-          <span className="font-mono text-[10px] text-[#8e9192]">team {workspaceId}</span>
+          <span className="text-xs font-mono text-white uppercase tracking-wider">Live Roster</span>
+          <span className="font-mono text-[11px] text-white">team {workspaceId}</span>
         </div>
 
         {roster.length === 0 ? (
-          <div className="p-4 bg-[#0d0e0f] border border-[#444748]/20 rounded-xl font-mono text-xs text-[#8e9192]">
+          <div className="p-4 bg-black border border-white/20 rounded-md font-mono text-xs text-white">
             {status === 'online'
               ? 'No agents on the mesh yet — launch one of the clients below.'
               : 'Waiting for a live mesh connection…'}
@@ -117,12 +117,12 @@ export const ConnectAgentsView: React.FC<ConnectAgentsViewProps> = ({ onNavigate
             {roster.map((agent) => (
               <div
                 key={agent.user_id}
-                className="p-3 bg-[#0d0e0f] rounded-xl border border-[#444748]/20 flex items-center justify-between gap-3"
+                className="p-3 bg-black rounded-md border border-white/20 flex items-center justify-between gap-3"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <span
                     className={`w-2 h-2 rounded-full shrink-0 ${
-                      agent.user_id === userId ? 'bg-white animate-pulse' : 'bg-[#c4c7c8]'
+                      agent.user_id === userId ? 'bg-white animate-pulse' : 'bg-white'
                     }`}
                   ></span>
                   <div className="flex flex-col min-w-0">
@@ -130,12 +130,12 @@ export const ConnectAgentsView: React.FC<ConnectAgentsViewProps> = ({ onNavigate
                       {agent.user_id}
                       {agent.user_id === userId ? ' (you · this console)' : ''}
                     </span>
-                    <span className="text-[10px] font-mono text-[#8e9192]">
+                    <span className="text-[11px] font-mono text-white">
                       joined {new Date(agent.connected_at).toLocaleTimeString()}
                     </span>
                   </div>
                 </div>
-                <span className="px-2 py-0.5 rounded text-[10px] font-mono bg-[#121315] border border-[#444748]/30 text-[#c4c7c8] shrink-0">
+                <span className="px-2 py-0.5 rounded text-[11px] font-mono bg-black border border-white/30 text-white shrink-0">
                   {agent.client ?? 'client'}
                 </span>
               </div>
@@ -149,25 +149,25 @@ export const ConnectAgentsView: React.FC<ConnectAgentsViewProps> = ({ onNavigate
         <h2 className="text-lg text-white font-medium">Launch a real agent</h2>
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {launchers.map((launcher) => (
-            <div key={launcher.id} className="p-6 bg-[#171819] border border-[#444748]/25 rounded-2xl flex flex-col gap-4 shadow-sm">
+            <div key={launcher.id} className="p-6 bg-black border border-white/25 rounded-xl flex flex-col gap-4">
               <div className="flex items-center justify-between">
                 <div className="flex items-center gap-3">
-                  <div className="p-2.5 bg-[#0d0e0f] border border-[#444748]/30 rounded-xl">
+                  <div className="p-2.5 bg-black border border-white/30 rounded-md">
                     <span className="material-symbols-outlined text-white text-[20px]">{launcher.icon}</span>
                   </div>
                   <h3 className="text-base font-semibold text-white">{launcher.name}</h3>
                 </div>
                 <button
                   onClick={() => copyCommand(launcher.id, launcher.command)}
-                  className="px-3 py-1.5 bg-[#292a2b] hover:bg-[#343536] text-white text-xs font-mono rounded-lg transition-colors cursor-pointer border border-[#444748]/40"
+                  className="px-3 py-1.5 bg-black hover:bg-white/10 text-white text-xs font-mono rounded-lg transition-colors cursor-pointer border border-white/40"
                 >
                   {copiedCommand === launcher.id ? 'Copied!' : 'Copy command'}
                 </button>
               </div>
-              <code className="block p-3 bg-[#0d0e0f] border border-[#444748]/20 rounded-xl text-[11px] sm:text-xs font-mono text-[#c4c7c8] leading-relaxed break-all select-all">
+              <code className="block p-3 bg-black border border-white/20 rounded-md text-[11px] sm:text-xs font-mono text-white leading-relaxed break-all select-all">
                 {launcher.command}
               </code>
-              <p className="text-[11px] text-[#8e9192] font-mono">
+              <p className="text-[11px] text-white font-mono">
                 Run from the repo root. The agent claims its scope for real — overlapping claims interrupt both sides.
               </p>
             </div>
@@ -176,17 +176,17 @@ export const ConnectAgentsView: React.FC<ConnectAgentsViewProps> = ({ onNavigate
       </div>
 
       {/* Proceed banner */}
-      <div className="p-6 bg-[#171819] border border-[#444748]/30 rounded-2xl flex flex-col sm:flex-row items-center justify-between gap-4 shadow-lg">
+      <div className="p-6 bg-black border border-white/30 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-4">
         <div>
           <h3 className="text-base font-semibold text-white">Agent Fleet Ready</h3>
-          <p className="text-xs sm:text-sm text-[#c4c7c8] mt-0.5">
+          <p className="text-xs sm:text-sm text-white mt-0.5">
             Head to the dashboard to watch live claims, collisions, and interrupts as they happen.
           </p>
         </div>
 
         <button
           onClick={() => onNavigate('agent-fleet-dashboard')}
-          className="w-full sm:w-auto px-6 py-3.5 bg-white text-[#121315] font-semibold text-sm rounded-xl hover:bg-[#e2e2e2] transition-colors flex items-center justify-center gap-2 cursor-pointer shadow"
+          className="w-full sm:w-auto px-6 py-3.5 bg-white text-black font-semibold text-sm rounded-md hover:underline transition-colors flex items-center justify-center gap-2 cursor-pointer"
         >
           <span>Go to Fleet Dashboard</span>
           <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
