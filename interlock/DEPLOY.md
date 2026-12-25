@@ -6,7 +6,7 @@ function behind the same origin — `/api/*` behaves exactly like the Vite dev
 proxy does locally, cookies included.
 
 Team workspaces (create / join by 6-digit code) need one extra piece on Vercel:
-**durable storage** (Upstash Redis, free tier). Serverless instances share
+**transactional PostgreSQL storage**. Serverless instances share
 nothing and the filesystem is ephemeral — without it, a cold start would sign
 everyone out (`unknown_identity`) and lose every team.
 
@@ -44,7 +44,7 @@ Project → Settings → Environment Variables (scope: **Production**):
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | from Google Cloud Console | Gmail sign-in. |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | from GitHub OAuth App | GitHub sign-in. |
 | `TRUST_PROXY` | `1` | The service sits behind Vercel's edge, so rate limiting sees real client IPs. |
-| `UPSTASH_REDIS_REST_URL` + `UPSTASH_REDIS_REST_TOKEN` | from Upstash (step 3) | Durable storage for users + teams + pairing tokens. **Required for agent pairing to survive cold starts.** |
+| `DATABASE_URL` | PostgreSQL connection URL | Required for production. Use TLS with a trusted certificate. |
 | `WS_BACKEND_URL` | `wss://<live-mesh-host>/ws` | Where the MCP endpoint relays tool calls (step 7). Unset = `ws://127.0.0.1:8080/ws` (local only) — on Vercel the relay fails until this is set. |
 | `MCP_PUBLIC_URL` *(optional)* | `https://your-domain.com/mcp` | Override the URL shown in the paste-ready config block. Defaults to `$AUTH_PUBLIC_URL/mcp` (or `https://$VERCEL_URL/mcp` on previews). |
 | `VITE_LIVE_WS_URL` | `wss://…` | Browser address for the live mesh (step 7). |
@@ -61,23 +61,26 @@ Notes:
 - On Vercel the SPA is served from the CDN, so the API function's built-in
   static serving is simply skipped.
 
-## 3. Durable storage for teams (Upstash, free tier)
+## 3. Transactional storage
 
-Either add the **Upstash integration** from the Vercel dashboard (Storage →
-Marketplace → Upstash Redis — it fills both env vars in automatically), or:
+Use a dedicated PostgreSQL database for staging. Set `DATABASE_URL` in the
+environment. Bootstrap creates the schema with a transaction and an advisory
+lock. The database role needs permission to create the schema's tables and
+indexes on first startup. Both API entry points use fresh reads and commit
+mutations before returning success. No database configuration returns 503
+in production.
 
-1. [console.upstash.com](https://console.upstash.com) → **Create database**
-   (Regional, free tier is fine).
-2. Copy the **REST API** URL and token into the two `UPSTASH_REDIS_REST_*`
-   variables.
-3. Redeploy. The function log should print:
-   `[auth] durable storage: upstash-rest — preloading users + workspaces + pairings`.
-   Without durable storage, production responds with HTTP 503 instead of serving an empty identity store.
+For an existing PostgreSQL snapshot installation, first back up the database
+and rehearse the import on a copy. Stop old writers before importing. From
+`interlock/`, with `DATABASE_URL` set to the verified target, run
+`node scripts/migrate-postgres.mjs --import-legacy`. Preserve the original
+`SESSION_SECRET` to read sealed tokens. Duplicate existing invite codes block
+the import transaction and must be resolved on the copy before retrying.
+Legacy Upstash deployments need a separate export and migration review.
 
-Consistency note (fine at demo scale, documented on purpose): every mutation
-writes the writing instance's full snapshot; simultaneous writes from two
-instances resolve last-write-wins. For guaranteed correctness at larger scale,
-swap the stores for a real database.
+For an isolated database check, set `INTERLOCK_TEST_DATABASE_URL` to a
+disposable PostgreSQL database and run `npm test` in `interlock/`. For a
+loopback-only PostgreSQL container without TLS, append `?sslmode=disable`.
 
 ## 4. OAuth redirect URIs for the custom domain
 
@@ -147,10 +150,8 @@ JSON-RPC), which is the only transport a serverless function can serve. The
 
 For it to work end to end:
 
-1. **Durable storage (step 3) must be on.** Pairing tokens live in the same
-   Upstash snapshot family (`interlock:v1:pairings`): a token issued on one
-   instance resolves on every cold start. Without durable storage, a cold start
-   forgets every token and agents get 401s.
+1. **PostgreSQL (step 3) must be on.** All API instances resolve agent
+   pairing credentials against the same database.
 2. **The live mesh must be hosted (step 7).** Every `post_intent` /
    `check_intent` / `complete_intent` tool call opens a short client connection
    to `$WS_BACKEND_URL`. Set `WS_BACKEND_URL=wss://<live-mesh-host>/ws` — the
@@ -178,15 +179,8 @@ Paste-ready URL rules:
 - If you front `/mcp` with a WebSocket-speaking proxy, set `MCP_PUBLIC_URL`
   explicitly; the endpoint itself always speaks HTTP.
 
-Consistency notes (same last-write-wins family as teams, fine at demo scale):
-
-- **Regenerate propagation**: the rotation is durable immediately and enforced
-  on the rotating instance and every *cold* instance. A *warm* instance that
-  saw the token before the rotation can keep accepting it until it restarts or
-  is recycled — Vercel recycles functions within minutes. Rotate + wait a beat
-  if an agent must lose access that second.
-- Resolve is read-only against remote storage, so agent traffic can never
-  clobber a concurrent rotation.
+New requests on any API instance check the current token after rotation.
+An already-issued mesh lease remains valid until its expiry.
 
 ## 9. Pair the native app with a web workspace
 
@@ -212,9 +206,6 @@ Treat this as a staging candidate. Before an external multi-user launch:
 
 - Verify real Google and GitHub sign-in, cross-account workspace creation/join,
   paired-agent post/check/complete, and safe restart/restore on staging.
-- Replace snapshot mirroring with transactional multi-instance identity,
-  workspace and pairing storage. An acknowledged write or immediate token
-  revocation is not guaranteed under the existing warm-instance model.
 - Verify phone pairing, background/reconnect, and collisions on actual Android and iOS devices before advertising native support.
 - Use one live-mesh process until shared claims, presence and snapshot recovery
   are designed for multiple replicas.
@@ -229,7 +220,7 @@ Treat this as a staging candidate. Before an external multi-user launch:
 | `429 rate_limited` while testing | Per-IP budget; wait out the window or raise `AUTH_RATE_MAX`. |
 | Sign-in bounces back to the wrong host | `APP_URL` / `AUTH_PUBLIC_URL` still point at another URL. |
 | `https://…/mcp` returns the HTML app, not JSON | Deploy predates the `/mcp` rewrite in `vercel.json` — redeploy. |
-| Agent gets 401 with a token fresh from the screen | Durable storage off (step 3) and the issuing instance went cold — tokens only survive cold starts with Upstash/Postgres configured. |
+| Agent gets 401 with a token fresh from the screen | Check rotation, current membership, and that every API instance uses the same database and session secret. |
 | Agent gets 401 right after you rotated the token on another device | Expected — that's the point. Re-paste the new config block. |
 | Agent 401s across the board after a redeploy | `SESSION_SECRET` changed → every sealed token is unreadable. Keep the secret stable; users regenerate if needed. |
 | Tool calls return "live backend unreachable" | `WS_BACKEND_URL` unset or the mesh host is down (step 7). |

@@ -2,6 +2,7 @@
 // :3000 and the identity service on :8787, sharing this terminal's output.
 // No extra dependency (no concurrently/wait-on) on purpose.
 import { spawn } from 'node:child_process';
+import { randomBytes } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -73,6 +74,7 @@ process.on('SIGTERM', () => shutdown(0));
 console.log('[dev] starting identity service (:8787), web app (:3000), and live WS backend (:8090) — Ctrl+C stops all');
 // PORT=8090: some Windows machines reserve 8080 (Hyper-V/WinNAT excluded ranges,
 // which surfaces as EACCES). 8090 is the console's default proxy target too.
-start('live', ['start'], { cwd: LIVE_ROOT, env: { SCOPES_OPEN: '1', PORT: '8090' } });
-start('auth', ['run', 'auth'], { env: { WS_BACKEND_URL: process.env.WS_BACKEND_URL || 'ws://127.0.0.1:8090/ws' } });
+const MESH_TICKET_SECRET = process.env.MESH_TICKET_SECRET || randomBytes(32).toString('hex');
+start('live', ['start'], { cwd: LIVE_ROOT, env: { MESH_TICKET_SECRET, SCOPES_OPEN: '1', PORT: '8090', HOST: '127.0.0.1' } });
+start('auth', ['run', 'auth'], { env: { MESH_TICKET_SECRET, AUTH_HOST: '127.0.0.1', WS_BACKEND_URL: 'ws://127.0.0.1:8090/ws' } });
 start('web', ['run', 'dev']);

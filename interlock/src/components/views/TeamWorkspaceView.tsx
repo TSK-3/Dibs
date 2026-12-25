@@ -22,6 +22,8 @@ export const TeamWorkspaceView: React.FC<TeamWorkspaceViewProps> = ({ onNavigate
   const { activeWorkspace, workspaces, create, join, select, regenerateInvite, remove, busy } = useWorkspace();
   const [name, setName] = useState('');
   const [repo, setRepo] = useState<RepoSummary | null>(null);
+  const [manualRepo, setManualRepo] = useState('');
+  const repoName = user?.provider === 'github' ? repo?.fullName : manualRepo.trim();
   const [createError, setCreateError] = useState<string | null>(null);
   const [revealedCode, setRevealedCode] = useState<string | null>(null);
   const [copyFeedback, setCopyFeedback] = useState(false);
@@ -33,15 +35,15 @@ export const TeamWorkspaceView: React.FC<TeamWorkspaceViewProps> = ({ onNavigate
   const handleCreate = async () => {
     setCreateError(null);
     if (!name.trim()) return setCreateError('Give the workspace a name first.');
-    if (!repo) return setCreateError('Pick one of your GitHub repositories to bind.');
+    if (!repoName) return setCreateError('Enter or pick a repository to bind.');
     try {
       const { workspace, inviteCode } = await create({
         name: name.trim(),
         repo: {
-          fullName: repo.fullName,
-          private: repo.private,
-          defaultBranch: repo.defaultBranch,
-          htmlUrl: repo.htmlUrl,
+          fullName: repoName,
+          private: repo?.private ?? false,
+          defaultBranch: repo?.defaultBranch ?? null,
+          htmlUrl: repo?.htmlUrl ?? null,
         },
       });
       setRevealedCode(inviteCode);
@@ -356,14 +358,18 @@ export const TeamWorkspaceView: React.FC<TeamWorkspaceViewProps> = ({ onNavigate
               </div>
 
               {/* REAL repository dropdown — your GitHub repos via /api/github/repos */}
-              <RepoSelect value={repo} onChange={setRepo} />
+              {user?.provider === 'github' ? <RepoSelect value={repo} onChange={setRepo} /> : (
+                <input aria-label="Repository (owner/repo)" placeholder="owner/repo" value={manualRepo}
+                  onChange={(event) => setManualRepo(event.target.value)}
+                  className="w-full rounded-lg bg-[#0d0e0f] border border-[#444748] px-3 py-2 text-white" />
+              )}
             </div>
           </div>
 
           <div className="pt-8">
             <button
               onClick={handleCreate}
-              disabled={busy || !name.trim() || !repo}
+              disabled={busy || !name.trim() || !repoName}
               className="w-full flex items-center justify-center gap-2 py-4 bg-white hover:bg-[#e2e2e2] text-[#121315] font-semibold text-sm rounded-xl transition-all shadow-md cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
             >
               <span>{busy ? 'Creating…' : 'Create Workspace'}</span>

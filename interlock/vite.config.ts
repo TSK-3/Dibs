@@ -19,19 +19,23 @@ export default defineConfig(() => {
       // still sent here — no CORS, no third-party-cookie problems.
       proxy: {
         '/api': {
-          target: process.env.AUTH_SERVER_URL ?? 'http://localhost:8787',
+          target: process.env.AUTH_SERVER_URL ?? 'http://127.0.0.1:8787',
+          changeOrigin: false,
+        },
+        '/mcp': {
+          target: process.env.AUTH_SERVER_URL ?? 'http://127.0.0.1:8787',
           changeOrigin: false,
         },
         // Live agent mesh: the root WS backend. The dev script starts it on
         // :8090 (some Windows machines reserve :8080 for WinNAT). WebSocket
         // upgrade for /ws, plain HTTP for /live/* (stats/health/config).
         '/ws': {
-          target: process.env.LIVE_SERVER_URL ?? 'http://localhost:8090',
+          target: process.env.LIVE_SERVER_URL ?? 'http://127.0.0.1:8090',
           ws: true,
           changeOrigin: false,
         },
         '/live': {
-          target: process.env.LIVE_SERVER_URL ?? 'http://localhost:8090',
+          target: process.env.LIVE_SERVER_URL ?? 'http://127.0.0.1:8090',
           changeOrigin: false,
           rewrite: (p) => p.replace(/^\/live/, ''),
         },

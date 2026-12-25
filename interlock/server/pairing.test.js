@@ -532,6 +532,9 @@ test('phone key connects the actual mobile client to the browser workspace, and 
   }));
   await eventually(() => notices.some((item) => item.collision), 'phone surfaces a teammate collision');
 
+  web.send(JSON.stringify({ type: 'complete_intent', user_id: h.owner.id, scope: 'api' }));
+  await eventually(() => !states.at(-1)?.claims.some((claim) => claim.scope === 'api' && claim.user_id === h.owner.id), 'phone sees browser release');
+
   assert.equal((await h.request('DELETE', pairingEndpoint)).status, 200);
   assert.equal((await mint(token)).status, 401);
 });

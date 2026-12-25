@@ -84,6 +84,65 @@ const publicUser = (user) => ({
   loginCount: user.loginCount,
 });
 
+// A local demo identity is intentionally NOT another OAuth provider. It is a
+// small, explicit test harness for a developer running all three Interlock
+// processes on their own machine. Keep every condition here: a typo in a
+// deployment environment must never turn into an authentication bypass.
+const LOCAL_DEMO_USER = /^[A-Za-z0-9][A-Za-z0-9_-]{0,31}$/;
+const localHostnames = new Set(['localhost', '127.0.0.1', '[::1]', '::1']);
+
+function isLoopbackHttpUrl(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' && localHostnames.has(url.hostname);
+  } catch {
+    return false;
+  }
+}
+
+function isLoopbackRequest(req) {
+  const address = String(req.socket?.remoteAddress ?? '').replace(/^::ffff:/, '');
+  return address === '127.0.0.1' || address === '::1';
+}
+
+function localDemoEnabled({ env, config }) {
+  const requested = /^(1|true)$/i.test(String(env.AUTH_DEMO_MODE ?? ''));
+  const demoUser = String(env.AUTH_DEMO_USER ?? 'local-user').trim();
+  return requested && !config.production && env.NODE_ENV !== 'production' && LOCAL_DEMO_USER.test(demoUser) &&
+    isLoopbackHttpUrl(config.publicUrl) && isLoopbackHttpUrl(config.clientUrl);
+}
+
+function localDemoProfile(env) {
+  // localDemoEnabled() validates this before this function is called. It is
+  // configuration, not a browser-controlled identity, so a local caller
+  // cannot choose to impersonate an arbitrary account through a query string.
+  const subject = String(env.AUTH_DEMO_USER ?? 'local-user').trim();
+  return {
+    provider: 'local-demo',
+    providerLabel: 'Local demo',
+    providerId: subject,
+    name: `Local demo (${subject})`,
+    username: subject,
+    email: `${subject}@local.invalid`,
+    emailVerified: true,
+    avatarUrl: null,
+  };
+}
+
+function localDemoDescriptor({ env, config }) {
+  if (!localDemoEnabled({ env, config })) return null;
+  return {
+    id: 'demo',
+    label: 'Local demo',
+    accountLabel: 'Local test identity',
+    scopes: [],
+    pkce: false,
+    configured: true,
+    setupEnv: [],
+    demo: true,
+  };
+}
+
 export function createApp(options = {}) {
   const config = { ...loadConfig(), ...(options.config ?? {}) };
   const logger = options.logger ?? createLogger({ level: config.logLevel, json: config.logJson });
@@ -91,6 +150,7 @@ export function createApp(options = {}) {
   const fetchImpl = options.fetchImpl ?? fetch;
   const providers = options.providers ?? PROVIDERS;
   const meshAuth = createMeshAuth(config.meshTicketSecret);
+  const demoProvider = () => localDemoDescriptor({ env, config });
 
   // The session key must be resolved before the stores: the user directory
   // derives an encryption key from it to seal provider tokens at rest.
@@ -121,7 +181,7 @@ export function createApp(options = {}) {
   const mobileWsUrl = resolveMobileWsUrl(config.mobileWsUrl || config.wsBackendUrl, config);
   const mobileMembership = async (teamId, userId) => {
     if (!options.durable) {
-      const workspace = workspaces.get(teamId);
+      const workspace = await workspaces.get(teamId);
       return workspace && workspaces.isMember(workspace, userId) ? workspace : null;
     }
     // Serverless web handlers can cache a directory. Never use that stale copy
@@ -199,17 +259,18 @@ export function createApp(options = {}) {
 
   const readSession = (req) => {
     const token = parseCookies(req.headers.cookie)[config.sessionCookie];
-    return token ? sessionCodec.read(token) : null;
+    const session = token ? sessionCodec.read(token) : null;
+    return session?.provider === 'local-demo' && !demoProvider() ? null : session;
   };
 
   /**
    * Shared guard for the authenticated API surface (workspaces, GitHub proxy).
    * Attaches the fresh user record as req.authUser or answers 401 JSON.
    */
-  const requireSession = (req, res, next) => {
+  const requireSession = async (req, res, next) => {
     const session = readSession(req);
     if (!session) return res.status(401).json({ ok: false, error: 'no_session' });
-    const user = users.get(session.sub);
+    const user = await users.get(session.sub);
     if (!user) {
       // The directory no longer knows this subject (fresh .data) — drop the cookie.
       res.append('Set-Cookie', clearCookie(config.sessionCookie, cookieOptions()));
@@ -231,32 +292,43 @@ export function createApp(options = {}) {
   };
 
   const api = express.Router();
+  // Express 4 does not forward rejected async handlers to error middleware.
+  for (const method of ['get', 'post', 'delete']) {
+    const register = api[method].bind(api);
+    api[method] = (route, ...handlers) => register(route, ...handlers.map((handler) =>
+      (req, res, next) => Promise.resolve().then(() => handler(req, res, next)).catch(next)));
+  }
 
   // ── discovery + session ──────────────────────────────────────────────────
-  api.get('/health', (req, res) => {
+  api.get('/health', async (req, res) => {
     const providerInfo = describeProviders({ env, providers });
+    const demo = demoProvider();
+    if (demo) providerInfo.push(demo);
     res.json({
       ok: true,
       env: config.env,
       uptime_s: Math.round(process.uptime()),
-      identities: users.count(),
+      identities: await users.count(),
       providers: providerInfo.map(({ id, configured }) => ({ id, configured })),
     });
   });
 
   api.get('/auth/providers', (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
+    const providerInfo = describeProviders({ env, providers });
+    const demo = demoProvider();
+    if (demo) providerInfo.push(demo);
     res.json({
       ok: true,
-      providers: describeProviders({ env, providers }),
+      providers: providerInfo,
     });
   });
 
-  api.get('/auth/me', (req, res) => {
+  api.get('/auth/me', async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
     const session = readSession(req);
     if (!session) return res.status(401).json({ ok: false, error: 'no_session' });
-    const user = users.get(session.sub);
+    const user = await users.get(session.sub);
     if (!user) {
       // The directory no longer knows this subject (fresh .data) — drop the cookie.
       res.append('Set-Cookie', clearCookie(config.sessionCookie, cookieOptions()));
@@ -279,6 +351,25 @@ export function createApp(options = {}) {
 
   const unknownProvider = (res, id) =>
     res.status(404).json({ ok: false, error: 'unknown_provider', provider: id });
+
+  // An opt-in local test identity. It is deliberately a separate, exact route
+  // rather than a branch in the OAuth flow: Google/GitHub still require their
+  // real client credentials, state, and callback exchange. The gate includes
+  // the environment, loopback-only origin *and request* checks, and an
+  // explicit flag.
+  api.get('/auth/demo/start', rateLimited, async (req, res) => {
+    if (!demoProvider() || !isLoopbackRequest(req)) return unknownProvider(res, 'demo');
+    const returnTo = safeReturnTo(req.query.returnTo, '/');
+    try {
+      const user = await users.upsertFromProfile(localDemoProfile(env));
+      await users.waitForPersistence?.();
+      logger.info('[auth] local demo session issued');
+      return issueSession(res, user, { returnTo });
+    } catch (err) {
+      logger.error(`[auth] local demo sign-in failed: ${err?.message ?? err}`);
+      return redirectToClient(res, { error: 'server_error', provider: 'demo', returnTo });
+    }
+  });
 
   /** Step 1: bounce the browser to the provider with a fresh state + PKCE pair. */
   api.get('/auth/:provider/start', rateLimited, (req, res) => {
@@ -379,7 +470,7 @@ export function createApp(options = {}) {
       }
       // Keep the freshly exchanged access token (encrypted at rest) so the
       // service can call provider APIs later — e.g. list GitHub repositories.
-      const user = users.upsertFromProfile(profile, {
+      const user = await users.upsertFromProfile(profile, {
         providerToken: { accessToken: token.accessToken, scope: token.scope, tokenType: token.tokenType },
       });
       // Vercel may freeze a function as soon as the response is sent. Do not
@@ -396,7 +487,7 @@ export function createApp(options = {}) {
     if (req.authUser.provider !== 'github') {
       return res.status(403).json({ ok: false, error: 'not_github_session' });
     }
-    const stored = users.getProviderToken(req.authUser.id, 'github');
+    const stored = await users.getProviderToken(req.authUser.id, 'github');
     if (!stored) {
       // Sessions issued before token persistence (or a revoked grant) must
       // re-authenticate once so the service can hold a fresh token again.
@@ -425,7 +516,7 @@ export function createApp(options = {}) {
     if (!validation.ok) {
       return res.status(400).json({ ok: false, error: 'validation_error', detail: validation.detail });
     }
-    const { workspace, inviteCode } = workspaces.create({
+    const { workspace, inviteCode } = await workspaces.create({
       owner: req.authUser,
       name: validation.name,
       repo: validation.repo,
@@ -438,8 +529,8 @@ export function createApp(options = {}) {
     return res.status(201).json({ ok: true, workspace: publicWorkspace(workspace), inviteCode });
   });
 
-  api.get('/workspaces', requireSession, (req, res) => {
-    return res.json({ ok: true, workspaces: workspaces.listForUser(req.authUser.id).map(publicWorkspace) });
+  api.get('/workspaces', requireSession, async (req, res) => {
+    return res.json({ ok: true, workspaces: (await workspaces.listForUser(req.authUser.id)).map(publicWorkspace) });
   });
 
   api.post('/workspaces/join', requireSession, rateLimited, async (req, res) => {
@@ -447,7 +538,7 @@ export function createApp(options = {}) {
     if (code.length !== 6) {
       return res.status(400).json({ ok: false, error: 'validation_error', detail: 'code must be exactly 6 digits' });
     }
-    const result = workspaces.join(code, req.authUser);
+    const result = await workspaces.join(code, req.authUser);
     if (!result.ok) {
       logger.warn(`[workspaces] join failed for ${req.authUser.id}: ${result.error}`);
       return res.status(result.error === 'invalid_code' ? 404 : 400).json({ ok: false, error: result.error });
@@ -457,17 +548,17 @@ export function createApp(options = {}) {
     return res.json({ ok: true, workspace: publicWorkspace(result.workspace) });
   });
 
-  api.get('/workspaces/:id', requireSession, (req, res) => {
-    const record = workspaces.get(req.params.id);
+  api.get('/workspaces/:id', requireSession, async (req, res) => {
+    const record = await workspaces.get(req.params.id);
     if (!record || !workspaces.isMember(record, req.authUser.id)) {
       return res.status(404).json({ ok: false, error: 'not_found' });
     }
     return res.json({ ok: true, workspace: publicWorkspace(record) });
   });
 
-  api.get('/workspaces/:id/live-ticket', requireSession, rateLimited, (req, res) => {
+  api.get('/workspaces/:id/live-ticket', requireSession, rateLimited, async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    const workspace = workspaces.get(req.params.id);
+    const workspace = await workspaces.get(req.params.id);
     if (!workspace || !workspaces.isMember(workspace, req.authUser.id)) {
       return res.status(404).json({ ok: false, error: 'not_found' });
     }
@@ -480,7 +571,7 @@ export function createApp(options = {}) {
   });
 
   api.post('/workspaces/:id/invite/regenerate', requireSession, rateLimited, async (req, res) => {
-    const result = workspaces.regenerateCode(req.params.id, req.authUser.id);
+    const result = await workspaces.regenerateCode(req.params.id, req.authUser.id);
     if (!result.ok) {
       const status = result.error === 'not_found' ? 404 : result.error === 'forbidden' ? 403 : 400;
       return res.status(status).json({ ok: false, error: result.error });
@@ -491,7 +582,7 @@ export function createApp(options = {}) {
   });
 
   api.delete('/workspaces/:id', requireSession, async (req, res) => {
-    const result = workspaces.remove(req.params.id, req.authUser.id);
+    const result = await workspaces.remove(req.params.id, req.authUser.id);
     if (!result.ok) {
       const status = result.error === 'not_found' ? 404 : result.error === 'forbidden' ? 403 : 400;
       return res.status(status).json({ ok: false, error: result.error });
@@ -526,26 +617,26 @@ export function createApp(options = {}) {
 
   api.get('/workspaces/:id/pairing', requireSession, async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    const workspace = workspaces.get(req.params.id);
+    const workspace = await workspaces.get(req.params.id);
     if (!workspace || !workspaces.isMember(workspace, req.authUser.id)) {
       return res.status(404).json({ ok: false, error: 'not_found' });
     }
-    let token = pairings.reveal(req.authUser.id, workspace.id);
+    let token = await pairings.reveal(req.authUser.id, workspace.id);
     if (!token) {
-      ({ token } = pairings.issue(req.authUser.id, workspace.id));
+      ({ token } = await pairings.issue(req.authUser.id, workspace.id));
       await pairings.waitForPersistence?.();
       logger.info(`[pairing] token issued for ${req.authUser.id}@${workspace.id}`);
     }
-    return res.json(pairingPayload(workspace, token, pairings.describe(req.authUser.id, workspace.id)));
+    return res.json(pairingPayload(workspace, token, await pairings.describe(req.authUser.id, workspace.id)));
   });
 
   api.post('/workspaces/:id/pairing/regenerate', requireSession, rateLimited, async (req, res) => {
     res.setHeader('Cache-Control', 'no-store');
-    const workspace = workspaces.get(req.params.id);
+    const workspace = await workspaces.get(req.params.id);
     if (!workspace || !workspaces.isMember(workspace, req.authUser.id)) {
       return res.status(404).json({ ok: false, error: 'not_found' });
     }
-    const { token, rotatedAt } = pairings.rotate(req.authUser.id, workspace.id);
+    const { token, rotatedAt } = await pairings.rotate(req.authUser.id, workspace.id);
     await pairings.waitForPersistence?.();
     // The old token is deleted in the same mutation — anything already pasted
     // with it stops resolving on the very next MCP call.
@@ -582,6 +673,10 @@ export function createApp(options = {}) {
     if (!meshAuth || !mobileWsUrl) return res.status(503).json({ ok: false, error: 'mobile_not_configured' });
     const identity = await mobilePairings.resolve(extractBearerToken(req.headers.authorization));
     if (!identity) return res.status(401).json({ ok: false, error: 'invalid_mobile_pairing' });
+    const user = await users.get(identity.userId);
+    if (!user || (user.provider === 'local-demo' && !demoProvider())) {
+      return res.status(401).json({ ok: false, error: 'invalid_mobile_pairing' });
+    }
     const workspace = await mobileMembership(identity.teamId, identity.userId);
     if (!workspace) return res.status(401).json({ ok: false, error: 'invalid_mobile_pairing' });
     return res.json({

@@ -16,6 +16,8 @@ export interface AuthProviderInfo {
   configured: boolean;
   /** Env vars an operator must set while `configured` is false (names only). */
   setupEnv: string[];
+  /** Present only for the loopback-only, opt-in local test identity. */
+  demo?: boolean;
 }
 
 export interface AuthUser {

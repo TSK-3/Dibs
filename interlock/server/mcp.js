@@ -32,13 +32,13 @@ export function extractBearerToken(header) {
  * or needs the token again.
  */
 export function createPairingGuard({ pairings, users, workspaces, logger = console } = {}) {
-  return (req, res, next) => {
+  const guard = async (req, res, next) => {
     const token = extractBearerToken(req.headers.authorization);
     if (!token) {
       res.setHeader('WWW-Authenticate', 'Bearer realm="interlock-mcp"');
       return res.status(401).json({ ok: false, error: 'invalid_token', detail: 'Missing Bearer pairing token' });
     }
-    const resolved = pairings.resolve(token);
+    const resolved = await pairings.resolve(token);
     if (!resolved) {
       // Unknown, malformed, or rotated-away token — same answer for all three.
       logger.warn?.(`[mcp] rejected connection: token does not resolve (ip=${req.ip ?? 'unknown'})`);
@@ -47,11 +47,11 @@ export function createPairingGuard({ pairings, users, workspaces, logger = conso
     }
     // Still wired to the live user/team store: a deleted account or a removed
     // workspace membership kills the credential even though the token is intact.
-    if (!users.get(resolved.user_id)) {
+    if (!await users.get(resolved.user_id)) {
       logger.warn?.(`[mcp] rejected pairing for unknown user ${resolved.user_id}`);
       return res.status(401).json({ ok: false, error: 'invalid_token', detail: 'Paired user no longer exists' });
     }
-    const team = workspaces.get(resolved.team_id);
+    const team = await workspaces.get(resolved.team_id);
     if (!team || !workspaces.isMember(team, resolved.user_id)) {
       logger.warn?.(`[mcp] rejected pairing: ${resolved.user_id} is not a member of ${resolved.team_id}`);
       return res.status(401).json({ ok: false, error: 'invalid_token', detail: 'Paired user is no longer a member of this workspace' });
@@ -59,6 +59,7 @@ export function createPairingGuard({ pairings, users, workspaces, logger = conso
     req.agentIdentity = { userId: resolved.user_id, teamId: resolved.team_id };
     return next();
   };
+  return (req, res, next) => guard(req, res, next).catch(next);
 }
 
 // ── Tool surface (names per PRD §3.5; `scopes` accepts one or many) ────────

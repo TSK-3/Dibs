@@ -31,7 +31,13 @@ const GitHubMark: React.FC = () => (
   </svg>
 );
 
-const ProviderMark: React.FC<{ id: string }> = ({ id }) => (id === 'google' ? <GoogleMark /> : <GitHubMark />);
+const DemoMark: React.FC = () => <span className="material-symbols-outlined text-[18px]" aria-hidden="true">science</span>;
+
+const ProviderMark: React.FC<{ id: string }> = ({ id }) => {
+  if (id === 'google') return <GoogleMark />;
+  if (id === 'github') return <GitHubMark />;
+  return <DemoMark />;
+};
 
 const Banner: React.FC<{ tone: 'error' | 'notice'; children: React.ReactNode; onDismiss?: () => void }> = ({
   tone,
@@ -157,9 +163,10 @@ const SessionPanel: React.FC<AuthViewProps> = ({ onNavigate }) => {
 };
 
 /**
- * The sign-in surface. Two real OAuth 2.0 providers — Gmail/Google and GitHub —
- * driven by whatever the identity service reports as configured, so the UI can
- * never promise a provider the server cannot complete.
+ * The sign-in surface. Real OAuth providers (Gmail/Google and GitHub) are
+ * driven by the identity service. It may additionally expose an explicitly
+ * marked local demo identity, but only while the server's loopback-only dev
+ * gate is enabled.
  */
 export const AuthView: React.FC<AuthViewProps> = ({ onNavigate }) => {
   const { status, user, providers, error, notice, busyProvider, signIn, clearError } = useAuth();
@@ -224,6 +231,7 @@ export const AuthView: React.FC<AuthViewProps> = ({ onNavigate }) => {
             {(() => {
               const github = ready.find((provider) => provider.id === 'github');
               const google = ready.find((provider) => provider.id === 'google');
+              const demo = ready.find((provider) => provider.id === 'demo' && provider.demo);
               const busy = busyProvider !== null;
               return (
                 <>
@@ -249,6 +257,17 @@ export const AuthView: React.FC<AuthViewProps> = ({ onNavigate }) => {
                       {busyProvider === 'github' ? 'Signing in…' : 'Sign in with GitHub'}
                     </button>
                   ) : null}
+                  {demo ? (
+                    <button
+                      type="button"
+                      onClick={() => signIn('demo')}
+                      disabled={busy || loading}
+                      className="w-full h-11 px-4 rounded-xl bg-[#25344d] border border-[#7ca9e8]/40 text-[#e1efff] hover:border-[#a9c9f5] text-sm font-semibold flex items-center justify-center gap-3 transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-default"
+                    >
+                      <DemoMark />
+                      {busyProvider === 'demo' ? 'Starting local demo…' : 'Use local demo identity'}
+                    </button>
+                  ) : null}
                 </>
               );
             })()}
@@ -260,6 +279,11 @@ export const AuthView: React.FC<AuthViewProps> = ({ onNavigate }) => {
               OAUTH 2.0 AUTHORIZATION CODE{providers.some((p) => p.pkce) ? ' · PKCE S256' : ''} · STATE VALIDATED ·
               HTTP-ONLY SESSION COOKIE
             </p>
+            {ready.some((provider) => provider.demo) ? (
+              <p className="font-mono text-[10px] text-[#ffd68a] leading-relaxed">
+                LOCAL DEMO ONLY · LOOPBACK DEVELOPMENT · UNAVAILABLE IN PRODUCTION
+              </p>
+            ) : null}
           </div>
         </div>
 

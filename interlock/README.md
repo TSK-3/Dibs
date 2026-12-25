@@ -19,23 +19,40 @@ session cookie the callback sets on `localhost:8787` is sent to `localhost:3000`
 ## Quick start
 
 ```bash
-npm install
+npm ci
 npm run dev:full      # identity service + web console together
 ```
 
 Open **http://localhost:3000**.
 
-Credentials are required — there is no demo or guest sign-in. Until a provider's
-`client_id` / `client_secret` are present, its button is disabled in the UI and
+Google and GitHub use real OAuth credentials. Until a provider's `client_id` /
+`client_secret` are present, its button is disabled in the UI and
 `/api/auth/<provider>/start` fails closed with `<provider>_not_configured`. The
 identity service logs exactly which variables are missing at boot.
+
+For an offline local UI/test run, you may explicitly set
+`AUTH_DEMO_MODE=1` in `.env.local`. This exposes one clearly labelled **Local
+demo** identity only when both `AUTH_PUBLIC_URL` and `APP_URL` are loopback
+`http://` URLs, the request itself comes from loopback, and `NODE_ENV` is not
+`production`. It never talks to, replaces, or weakens Google/GitHub OAuth;
+production rejects it even if the variable is accidentally present.
+`AUTH_DEMO_USER=local-user` optionally chooses the fixed local test identity
+(it is server configuration, never a browser-supplied identity). Use real OAuth
+for every shared or deployed environment.
+
+For a local smoke run, start `npm run dev:full` with demo mode enabled, then
+run `node scripts/smoke-workspace.mjs` from another terminal in `interlock/`.
+Use a disposable development data directory via `AUTH_DATA_DIR`. In the
+console, sign in, create a workspace with a test repository name such as
+`local/demo`, and open Fleet Dashboard. Follow the native pairing and
+collision checks in the [deployment runbook](DEPLOY.md#9-pair-the-native-app-with-a-web-workspace).
 
 ## Deploying to Vercel
 
 The console deploys as one Vercel project: the SPA on the edge plus the
 identity service as a serverless function, same-origin `/api/*` just like
 development. Team creation and joining needs durable storage on Vercel
-(free-tier Upstash Redis) — the step-by-step guide with every environment
+(PostgreSQL) — the step-by-step guide with every environment
 variable, the OAuth redirect URIs for a custom domain, and a verification
 checklist is in [`DEPLOY.md`](DEPLOY.md).
 
@@ -128,10 +145,12 @@ Vite app (:3000), and the repo-root WebSocket backend (:8090, with
 `SCOPES_OPEN=1` so file-path scopes like `auth/login.tsx` work alongside the
 enum; the port stays off Windows' commonly reserved :8080). The console
 connects to the mesh through the Vite `/ws` proxy the moment a workspace is
-active; agents join by running:
+active. The full stack uses signed tickets, including locally. In the browser,
+use the Fleet Dashboard to publish or release a claim, and **Pair Agent → Connect
+your phone** to issue a key. For a separate unsigned mesh demo, run at the repo root:
 
 ```bash
-node scripts/agent.mjs --user cursor-ide --team <workspaceId> --scope auth
+npm run demo
 ```
 
 `scripts/agent.mjs` posts a real intent, holds the claim, prints interrupts,
@@ -150,6 +169,8 @@ All optional; [`.env.example`](.env.example) lists everything.
 | `SESSION_TTL_MS` | `43200000` | Session lifetime (12 h) |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | — | Gmail sign-in (**required** to enable it) |
 | `GITHUB_CLIENT_ID` / `GITHUB_CLIENT_SECRET` | — | GitHub sign-in (**required** to enable it) |
+| `AUTH_DEMO_MODE` | off | Opt-in loopback development/test identity; ignored in production |
+| `AUTH_DEMO_USER` | `local-user` | Fixed local demo identity; only read when demo mode passes every safety gate |
 | `COOKIE_SECURE` | off (on in production) | `Secure` session cookie |
 | `TRUST_PROXY` | unset | Set behind a load balancer so rate limiting sees real IPs |
 | `AUTH_RATE_MAX` / `AUTH_RATE_WINDOW_MS` | `120` / `300000` | Per-IP budget on the auth endpoints |

@@ -503,6 +503,76 @@ test('an unconfigured provider fails closed instead of faking an identity', asyn
   }
 });
 
+test('an explicitly enabled loopback demo identity signs in without contacting OAuth', async () => {
+  let providerCalls = 0;
+  const h = await harness({
+    env: { AUTH_DEMO_MODE: '1', AUTH_DEMO_USER: 'qa-owner' },
+    fetchImpl: async () => {
+      providerCalls += 1;
+      throw new Error('local demo must not call a provider');
+    },
+  });
+  try {
+    const discovered = await (await h.get('/api/auth/providers')).json();
+    const demo = discovered.providers.find((provider) => provider.id === 'demo');
+    assert.deepEqual(demo, {
+      id: 'demo', label: 'Local demo', accountLabel: 'Local test identity',
+      scopes: [], pkce: false, configured: true, setupEnv: [], demo: true,
+    });
+
+    const start = await h.get('/api/auth/demo/start?returnTo=/fleet');
+    assert.equal(start.status, 302);
+    const landing = new URL(start.headers.get('location'));
+    assert.equal(landing.origin + landing.pathname, 'http://localhost:3000/fleet');
+    assert.equal(landing.searchParams.get('auth'), 'success');
+    assert.equal(landing.searchParams.get('auth_provider'), 'local-demo');
+    const session = cookieValue(start, 'il_session');
+    assert.ok(session, 'the demo identity still uses a signed HttpOnly session');
+
+    const me = await h.get('/api/auth/me', { headers: { cookie: `il_session=${session}` } });
+    const body = await me.json();
+    assert.equal(body.user.provider, 'local-demo');
+    assert.equal(body.user.providerLabel, 'Local demo');
+    assert.equal(body.user.username, 'qa-owner');
+    assert.equal(body.user.email, 'qa-owner@local.invalid');
+    assert.equal(providerCalls, 0);
+
+    // The configured identity is stable but still receives a new session/login count.
+    const next = await h.get('/api/auth/demo/start');
+    const nextSession = cookieValue(next, 'il_session');
+    const second = await (await h.get('/api/auth/me', { headers: { cookie: `il_session=${nextSession}` } })).json();
+    assert.equal(second.user.id, body.user.id);
+    assert.equal(second.user.loginCount, 2);
+  } finally {
+    await h.close();
+  }
+});
+
+test('the demo route fails closed in production, off-flag, non-loopback, or invalid-identity modes', async () => {
+  const cases = [
+    { env: {}, config: {}, label: 'flag is absent' },
+    { env: { AUTH_DEMO_MODE: '1' }, config: { production: true }, label: 'production' },
+    {
+      env: { AUTH_DEMO_MODE: 'true' },
+      config: { publicUrl: 'https://staging.example', clientUrl: 'https://staging.example' },
+      label: 'non-loopback origins',
+    },
+    { env: { AUTH_DEMO_MODE: '1', AUTH_DEMO_USER: '../not-an-identity' }, config: {}, label: 'invalid configured identity' },
+  ];
+  for (const scenario of cases) {
+    const h = await harness({ env: scenario.env, config: scenario.config });
+    try {
+      const discovered = await (await h.get('/api/auth/providers')).json();
+      assert.equal(discovered.providers.some((provider) => provider.id === 'demo'), false, scenario.label);
+      const response = await h.get('/api/auth/demo/start');
+      assert.equal(response.status, 404, scenario.label);
+      assert.equal(cookieValue(response, 'il_session'), null, scenario.label);
+    } finally {
+      await h.close();
+    }
+  }
+});
+
 
 
 

@@ -11,7 +11,7 @@ dotenv.config({
   quiet: true,
 });
 
-const { createApp } = await import('./app.js');
+const { bootstrap } = await import('./bootstrap.js');
 const { loadConfig } = await import('./config.js');
 const { createLogger } = await import('./logger.js');
 const { PROVIDERS, credentialsFor } = await import('./providers.js');
@@ -22,7 +22,7 @@ const logger = createLogger({ level: config.logLevel, json: config.logJson });
 
 let app;
 try {
-  app = createApp({ config, logger });
+  app = await bootstrap({ config, logger });
 } catch (err) {
   logger.error(`[auth] cannot start: ${err.message}`);
   process.exit(1);
@@ -61,7 +61,7 @@ const server = app.listen(config.port, config.host, () => {
 
 const shutdown = (signal) => {
   logger.log(`[auth] ${signal} received — closing listener`);
-  server.close(() => process.exit(0));
+  server.close(async () => { await app.locals.closeStorage?.(); process.exit(0); });
   setTimeout(() => process.exit(0), 3_000).unref?.();
 };
 

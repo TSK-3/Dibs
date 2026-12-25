@@ -34,13 +34,11 @@ npm run dev:full
 Open **http://localhost:3000**. Optional: for Google/GitHub sign-in, copy
 `interlock/.env.example` → `interlock/.env.local` and add your OAuth credentials
 ([setup guide](interlock/README.md)). Providers without credentials are disabled
-in the UI and fail closed server-side — everything else works out of the box.
+in the UI. To try the workspace flow without credentials, set
+`AUTH_DEMO_MODE=1` in `interlock/.env.local` and choose **Use local demo identity**.
 
-Launch an agent against the mesh from a second terminal:
-
-```bash
-node scripts/agent.mjs --user cursor-ide --team <workspaceId> --scope auth
-```
+Open the Fleet Dashboard to publish a claim, or use **Pair Agent** to connect
+an agent or phone to that workspace.
 
 The Fleet Dashboard then shows live roster, claims, collisions, and interrupts —
 all real protocol traffic, no mocks.
