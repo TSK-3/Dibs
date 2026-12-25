@@ -46,6 +46,8 @@ Use a disposable development data directory via `AUTH_DATA_DIR`. In the
 console, sign in, create a workspace with a test repository name such as
 `local/demo`, and open Fleet Dashboard. Follow the native pairing and
 collision checks in the [deployment runbook](DEPLOY.md#9-pair-the-native-app-with-a-web-workspace).
+To run the smoke without a separate development server, use
+`node scripts/smoke-workspace.mjs --isolated`.
 
 ## Deploying to Vercel
 

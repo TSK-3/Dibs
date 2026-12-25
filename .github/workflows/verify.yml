@@ -46,6 +46,8 @@ jobs:
         working-directory: interlock
       - run: npm run build
         working-directory: interlock
+      - run: node scripts/smoke-workspace.mjs --isolated
+        working-directory: interlock
       - run: npm run smoke
         working-directory: interlock
       - run: npm run smoke -- --expect-unavailable
