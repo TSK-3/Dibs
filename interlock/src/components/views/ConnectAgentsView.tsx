@@ -11,13 +11,6 @@ interface ConnectAgentsViewProps {
   onNavigate: (path: NavigationPath) => void;
 }
 
-const STATUS_STYLES: Record<string, string> = {
-  idle: 'text-white',
-  connecting: 'text-white',
-  online: 'text-white',
-  offline: 'text-white',
-};
-
 export const ConnectAgentsView: React.FC<ConnectAgentsViewProps> = ({ onNavigate }) => {
   const { activeWorkspace } = useWorkspace();
   const { status, roster, userId } = useLive();
@@ -86,7 +79,7 @@ export const ConnectAgentsView: React.FC<ConnectAgentsViewProps> = ({ onNavigate
                 status === 'online' ? 'bg-white animate-pulse' : status === 'offline' ? 'border border-white' : 'border border-dashed border-white'
               }`}
             ></span>
-            <span className={STATUS_STYLES[status] ?? 'text-white'}>
+            <span className="text-white">
               {status === 'online'
                 ? `${connectedCount} live on mesh`
                 : status === 'connecting'

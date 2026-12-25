@@ -318,8 +318,7 @@ export const TeamWorkspaceView: React.FC<TeamWorkspaceViewProps> = ({ onNavigate
         <h1 className="text-3xl sm:text-4xl text-white font-semibold tracking-tight">Team &amp; Workspace</h1>
 
         <p className="text-sm sm:text-base text-white max-w-2xl leading-relaxed">
-          Create a workspace bound to one of your GitHub repositories, or join an existing one with a teammate's 6-digit
-          invite code. Everything is verified server-side — no demo data anywhere.
+          Connect a repository or join your team with an invite code.
         </p>
       </div>
 
@@ -337,7 +336,7 @@ export const TeamWorkspaceView: React.FC<TeamWorkspaceViewProps> = ({ onNavigate
               <span className="font-mono text-xs text-white uppercase tracking-wider">Option A</span>
               <h2 className="text-xl text-white font-semibold mt-1">Create a workspace</h2>
               <p className="text-xs sm:text-sm text-white mt-1.5 leading-relaxed">
-                Name it, bind one of your GitHub repositories, and get a server-generated invite code.
+                Choose a name and repository to get an invite code.
               </p>
             </div>
 
@@ -385,7 +384,7 @@ export const TeamWorkspaceView: React.FC<TeamWorkspaceViewProps> = ({ onNavigate
               <span className="font-mono text-xs text-white uppercase tracking-wider">Option B</span>
               <h2 className="text-xl text-white font-semibold mt-1">Join a workspace</h2>
               <p className="text-xs sm:text-sm text-white mt-1.5 leading-relaxed">
-                Enter a teammate's 6-digit invite code. The server checks the code's hash — wrong codes are rejected.
+                Enter the six digits your teammate shared with you.
               </p>
             </div>
 
