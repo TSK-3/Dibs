@@ -292,6 +292,7 @@ export function createApp(options = {}) {
   };
 
   const api = express.Router();
+  const mcpGuard = createPairingGuard({ pairings, users, workspaces, logger });
   // Express 4 does not forward rejected async handlers to error middleware.
   for (const method of ['get', 'post', 'delete']) {
     const register = api[method].bind(api);
@@ -577,6 +578,21 @@ export function createApp(options = {}) {
     return res.json({ ok: true, userId, ticket });
   });
 
+  api.post('/agent/live-ticket', rateLimited, (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    mcpGuard(req, res, (error) => {
+      if (error) {
+        logger.error('[agent] failed to resolve terminal pairing');
+        return res.status(503).json({ ok: false, error: 'agent_unavailable' });
+      }
+      if (!meshAuth && config.production) {
+        return res.status(503).json({ ok: false, error: 'live_mesh_not_configured' });
+      }
+      const identity = req.agentIdentity;
+      return res.json({ ...identity, ticket: meshAuth?.issue(identity) ?? null });
+    });
+  });
+
   api.post('/workspaces/:id/invite/regenerate', requireSession, rateLimited, async (req, res) => {
     const result = await workspaces.regenerateCode(req.params.id, req.authUser.id);
     if (!result.ok) {
@@ -699,7 +715,6 @@ export function createApp(options = {}) {
   // ── MCP endpoint for paired coding agents (Bearer pairing token) ─────────
   // Mounted at app level (not /api) because agents POST here directly, with the
   // token resolving to a {user_id, team_id} pair from the same stores above.
-  const mcpGuard = createPairingGuard({ pairings, users, workspaces, logger });
   const mcpRelay = options.mcpRelay ??
     createBackendRelay({
       backendUrl: config.wsBackendUrl, timeoutMs: config.mcpTimeoutMs, logger, meshAuth,

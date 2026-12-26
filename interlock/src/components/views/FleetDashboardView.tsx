@@ -1,6 +1,7 @@
 // src/components/views/FleetDashboardView.tsx — Step 3: the live control room.
 // Live values come from the WebSocket backend. When a workspace has no live
 // traffic yet, clearly labeled demo values keep the dashboard useful for demos.
+import { FleetRoster } from '../FleetRoster';
 import React, { useEffect, useMemo, useState } from 'react';
 import { useLive, LiveClaim, WireTraceEntry } from '../../state/LiveContext';
 import { useWorkspace } from '../../state/WorkspaceContext';
@@ -114,7 +115,7 @@ export const FleetDashboardView: React.FC<FleetDashboardViewProps> = () => {
   }, [displayClaims]);
 
   const statsCards = [
-    { label: 'Agents online', value: displayRoster.length },
+    { label: 'Agents online', value: displayRoster.filter((agent) => agent.client !== 'web-console' && !('last_seen_at' in agent)).length },
     { label: 'Active claims', value: displayClaims.length },
     { label: 'Conflicts', value: displayStats ? counter(displayStats, 'conflicts_detected_total') : '—' },
     { label: 'Alerts sent', value: displayStats ? counter(displayStats, 'interrupts_sent_total') : '—' },
@@ -235,6 +236,8 @@ export const FleetDashboardView: React.FC<FleetDashboardViewProps> = () => {
           </div>
         ))}
       </div>
+
+      {!showingDemoData && <FleetRoster />}
 
       {/* Scope matrix — live team claims */}
       <div className="panel">

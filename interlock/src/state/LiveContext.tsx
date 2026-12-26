@@ -18,6 +18,7 @@ export interface LiveAgent {
   team_id: string;
   connected_at: number;
   client: string;
+  last_seen_at?: number;
 }
 
 export interface LiveClaim {
@@ -161,11 +162,12 @@ export const LiveProvider: React.FC<{ user: AuthUser; children: React.ReactNode 
     setInterrupt(null);
 
     const unsubs = [
-      client.on('open', () => setStatus('online')),
       client.on('close', () => setStatus('offline')),
       client.on('*', pushTrace),
       client.on('roster', (msg: any) => setRoster(Array.isArray(msg?.agents) ? msg.agents : [])),
       client.on('state', (msg: any) => {
+        if (msg.team_id !== workspaceId || msg.user_id !== userId) return;
+        setStatus('online');
         setClaims(Array.isArray(msg?.team_claims) ? msg.team_claims : []);
         if (Array.isArray(msg?.agents)) setRoster(msg.agents);
       }),

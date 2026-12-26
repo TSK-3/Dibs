@@ -1,9 +1,7 @@
-// src/components/views/ConnectAgentsView.tsx — Step 2: a REAL agent mesh.
-// The roster is live WebSocket presence from the live-interrupt backend; every
-// launcher card runs an actual agent client (scripts/agent.mjs) that connects,
-// posts an intent, and shows up here within a second.
-import React, { useState } from 'react';
+import { useState } from 'react';
 import { NavigationPath } from '../../types';
+import { FleetRoster } from '../FleetRoster';
+import { getFleetEndpoint } from '../../live/liveClient';
 import { useLive } from '../../state/LiveContext';
 import { useWorkspace } from '../../state/WorkspaceContext';
 
@@ -11,158 +9,90 @@ interface ConnectAgentsViewProps {
   onNavigate: (path: NavigationPath) => void;
 }
 
-export const ConnectAgentsView: React.FC<ConnectAgentsViewProps> = ({ onNavigate }) => {
+function launchCommand(workspaceId: string) {
+  // Encode shell-sensitive URL characters and quote the endpoint (including
+  // any query parameters) for POSIX shells and PowerShell.
+  const endpoint = getFleetEndpoint().href.replace(/'/g, '%27');
+  const pairingEndpoint = new URL('/api/agent/live-ticket', window.location.origin).href;
+  return `node interlock-agent.mjs --team ${workspaceId} --auth-url '${pairingEndpoint}' --url '${endpoint}'`;
+}
+
+export function ConnectAgentsView({ onNavigate }: ConnectAgentsViewProps) {
   const { activeWorkspace } = useWorkspace();
-  const { status, roster, userId } = useLive();
-  const [copiedCommand, setCopiedCommand] = useState<string | null>(null);
+  const { status } = useLive();
+  const [copyStatus, setCopyStatus] = useState('');
 
-  const workspaceId = activeWorkspace?.id ?? '<workspace-id>';
-  const connectedCount = roster.length;
+  if (!activeWorkspace) return null;
+  let command: string | null = null;
+  try {
+    command = launchCommand(activeWorkspace.id);
+  } catch {
+    // Surface a configuration problem before presenting an unusable command.
+  }
 
-  const launchers = [
-    {
-      id: 'cursor',
-      name: 'Cursor / Composer',
-      icon: 'edit',
-      command: `node scripts/agent.mjs --user cursor-ide --team ${workspaceId} --scope auth --summary "Refactoring token validation middleware"`,
-    },
-    {
-      id: 'claude',
-      name: 'Claude Code CLI',
-      icon: 'terminal',
-      command: `node scripts/agent.mjs --user claude-cli --team ${workspaceId} --scope ml --summary "Running the local verification runner"`,
-    },
-    {
-      id: 'copilot',
-      name: 'GitHub Copilot',
-      icon: 'smart_toy',
-      command: `node scripts/agent.mjs --user copilot-agent --team ${workspaceId} --scope ui --summary "Wiring the interrupt-dismiss flow"`,
-    },
-    {
-      id: 'mcp',
-      name: 'Custom MCP / automation',
-      icon: 'api',
-      command: `node scripts/agent.mjs --user mcp-bot --team ${workspaceId} --scope infra --summary "Nightly dependency scan"`,
-    },
-  ];
-
-  const copyCommand = async (id: string, command: string) => {
+  async function copyCommand(text: string) {
     try {
-      await navigator.clipboard.writeText(command);
+      await navigator.clipboard.writeText(text);
+      setCopyStatus('Command copied.');
     } catch {
-      setCopiedCommand('failed-' + id);
-      return;
+      setCopyStatus('Select and copy the command below.');
     }
-    setCopiedCommand(id);
-    setTimeout(() => setCopiedCommand(null), 2000);
-  };
+  }
 
   return (
     <div className="page">
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div className="page-heading">
-          <span className="eyebrow">{activeWorkspace?.name}</span>
-          <h1 className="page-title">Agents</h1>
-          <p>See who's connected and pair your editor with this workspace.</p>
-        </div>
-        <button className="primary-action" onClick={() => onNavigate('pair-agent')}>Pair an agent</button>
+      <div>
+        <p className="eyebrow mb-2">{activeWorkspace.name}</p>
+        <h1 className="page-title">Connect agents</h1>
+        <p className="mt-2 text-sm text-[#c7c7c7]">Connect a terminal agent or pair your coding agent with this workspace.</p>
       </div>
 
-      {/* LIVE roster — real presence from the WebSocket backend */}
-      <div className="panel">
-        <div className="flex flex-wrap gap-3 items-center justify-between">
-          <span className="text-xs font-mono text-white uppercase tracking-wider">Connected ({connectedCount})</span>
-          <span className="font-mono text-[11px] text-white">{status}</span>
-        </div>
+      <FleetRoster />
 
-        {roster.length === 0 ? (
-          <div className="p-4 bg-black border border-white/20 rounded-md font-mono text-xs text-white">
-            {status === 'online'
-              ? 'No agents on the mesh yet — launch one of the clients below.'
-              : 'Waiting for a live mesh connection…'}
-          </div>
-        ) : (
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-            {roster.map((agent) => (
-              <div
-                key={agent.user_id}
-                className="p-3 bg-black rounded-md border border-white/20 flex items-center justify-between gap-3"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span
-                    className={`w-2 h-2 rounded-full shrink-0 ${
-                      agent.user_id === userId ? 'bg-white animate-pulse' : 'bg-white'
-                    }`}
-                  ></span>
-                  <div className="flex flex-col min-w-0">
-                    <span className="text-xs font-mono text-white truncate">
-                      {agent.user_id}
-                      {agent.user_id === userId ? ' (you · this console)' : ''}
-                    </span>
-                    <span className="text-[11px] font-mono text-white">
-                      joined {new Date(agent.connected_at).toLocaleTimeString()}
-                    </span>
-                  </div>
-                </div>
-                <span className="px-2 py-0.5 rounded text-[11px] font-mono bg-black border border-white/30 text-white shrink-0">
-                  {agent.client ?? 'client'}
-                </span>
-              </div>
-            ))}
-          </div>
-        )}
-      </div>
-
-      {/* Launchers — real CLI commands */}
-      <div className="flex flex-col gap-5">
-        <h2 className="text-lg text-white font-medium">Example commands</h2>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          {launchers.map((launcher) => (
-            <div key={launcher.id} className="panel">
-              <div className="flex flex-wrap gap-3 items-center justify-between">
-                <div className="flex items-center gap-3">
-                  <div className="p-2.5 bg-black border border-white/30 rounded-md">
-                    <span className="material-symbols-outlined text-white text-[20px]">{launcher.icon}</span>
-                  </div>
-                  <h3 className="text-base font-semibold text-white">{launcher.name}</h3>
-                </div>
-                <button
-                  onClick={() => copyCommand(launcher.id, launcher.command)}
-                  className="px-3 py-1.5 bg-black hover:bg-white/10 text-white text-xs font-mono rounded-lg transition-colors cursor-pointer border border-white/40"
-                >
-                  {copiedCommand === launcher.id ? 'Copied!' : copiedCommand === 'failed-' + launcher.id ? 'Select text to copy' : 'Copy command'}
+      <div className="grid gap-4 lg:grid-cols-2">
+        <section className="panel">
+          <h2 className="font-semibold text-white">Terminal agent</h2>
+          <p className="text-sm text-[#c7c7c7]">
+            Copy your token from Pairing and set it as <code>INTERLOCK_TOKEN</code> in your terminal.
+            Download the launcher, then run the command in the download folder with Node.js 22 or newer.
+          </p>
+          {command ? (
+            <>
+              {status !== 'online' && (
+                <p className="text-sm text-[#c7c7c7]" role="status">
+                  The console is waiting for the fleet. The agent can join once the fleet endpoint is reachable.
+                </p>
+              )}
+              <div className="flex flex-wrap items-center gap-2">
+                <a href="/interlock-agent.mjs" download="interlock-agent.mjs" className="rounded-xl bg-white px-4 py-2 text-sm font-semibold text-[#111111] hover:bg-[#e2e2e2]">
+                  Download launcher
+                </a>
+                <button type="button" onClick={() => void copyCommand(command)} className="rounded-xl border border-white/20 px-4 py-2 text-sm">
+                  Copy command
                 </button>
               </div>
-              <code className="block p-3 bg-black border border-white/20 rounded-md text-[11px] sm:text-xs font-mono text-white leading-relaxed break-all select-all">
-                {launcher.command}
-              </code>
-              <p className="text-[11px] text-white font-mono">
-                Run from the repository root with a compatible local server. For authenticated access, use Pairing.
-              </p>
-            </div>
-          ))}
-        </div>
-      </div>
+              <code className="rounded-xl bg-[#101010] p-3 break-all select-all font-mono text-xs leading-relaxed">{command}</code>
+              {copyStatus && <p className="text-sm text-[#c7c7c7]" role="status">{copyStatus}</p>}
+            </>
+          ) : (
+            <p className="text-sm text-[#c7c7c7]" role="alert">The fleet endpoint is invalid. Check the console’s WebSocket URL.</p>
+          )}
+        </section>
 
-      {/* Proceed banner */}
-      <div className="p-6 bg-black border border-white/30 rounded-xl flex flex-col sm:flex-row items-center justify-between gap-4">
-        <div>
-          <h3 className="text-base font-semibold text-white">Workspace activity</h3>
-          <p className="text-xs sm:text-sm text-white mt-0.5">
-            Check active claims and review conflicts on the dashboard.
+        <section className="panel items-start">
+          <h2 className="font-semibold text-white">Coding agent</h2>
+          <p className="text-sm text-[#c7c7c7]">
+            Use this workspace’s MCP link and credentials in Cursor, Claude Code, or another MCP client. Fleet shows MCP agents when they connect or make a request.
           </p>
-        </div>
-
-        <button
-          onClick={() => onNavigate('agent-fleet-dashboard')}
-          className="w-full sm:w-auto px-6 py-3.5 bg-white text-black font-semibold text-sm rounded-md transition-colors flex items-center justify-center gap-2 cursor-pointer"
-        >
-          <span>Open dashboard</span>
-          <span className="material-symbols-outlined text-[18px]">arrow_forward</span>
-        </button>
+          <button type="button" onClick={() => onNavigate('pair-agent')} className="rounded-xl border border-white/20 px-4 py-2 text-sm">
+            Open pairing settings
+          </button>
+        </section>
       </div>
+
+      <button type="button" onClick={() => onNavigate('agent-fleet-dashboard')} className="self-start rounded-xl bg-white px-5 py-2.5 text-sm font-semibold text-[#111111] hover:bg-[#e2e2e2]">
+        Go to Fleet Dashboard
+      </button>
     </div>
   );
-};
-
-export default ConnectAgentsView;
+}

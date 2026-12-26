@@ -2,7 +2,7 @@
 // Code, …) and the auth-and-resolve middleware that guards it.
 //
 // Transport: MCP over HTTP, stateless JSON mode — the agent's config points at
-//   wss(s)://<host>/mcp  with  headers: { Authorization: "Bearer <pairing_token>" }
+//   https://<host>/mcp  with  headers: { Authorization: "Bearer <pairing_token>" }
 // so the token is the ONLY credential: nothing inside the agent ever logs in.
 // Every connection resolves through the pairing store to a {user_id, team_id}
 // pair from the same backend user/team store — identity is never an argument.
@@ -139,7 +139,9 @@ async function relayToBackend({ backendUrl, identity, message, responseTypes, ti
       try { sock.terminate(); } catch { /* ignore */ }
       reject(new Error(`no response from the live backend within ${timeoutMs}ms`));
     }, timeoutMs);
-    sock.on('open', () => sock.send(JSON.stringify({ ...message, user_id: identity.userId })));
+    sock.on('open', () => {
+      if (message.type !== 'request_state') sock.send(JSON.stringify({ ...message, user_id: identity.userId }));
+    });
     sock.on('message', (data) => {
       let msg;
       try { msg = JSON.parse(data.toString()); } catch { return; }
@@ -226,6 +228,17 @@ export function createMcpDispatcher({ relay, identity, logger = console }) {
 
   return async function dispatch(body) {
     const { id, method, params } = body ?? {};
+    if (method === 'initialize' || method === 'ping') {
+      try {
+        const state = await relay({ identity, message: { type: 'request_state' }, responseTypes: ['state', 'error'] });
+        if (state.type !== 'state' || state.team_id !== identity.teamId || state.user_id !== identity.userId) {
+          throw new Error('unexpected fleet response');
+        }
+      } catch {
+        logger.warn?.('[mcp] fleet connection could not be confirmed');
+        return jsonRpcError(id, -32000, 'The live fleet is unavailable. Check the backend connection and reconnect the agent.');
+      }
+    }
     switch (method) {
       case 'initialize':
         return {

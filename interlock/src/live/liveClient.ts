@@ -2,6 +2,15 @@
 // live-interrupt backend (root src/server.js), reached through the Vite proxy
 // at /ws so the socket is same-origin in development. Auto-reconnects with
 // exponential backoff and re-syncs via request_state after every (re)open.
+export function getFleetEndpoint(configuredUrl = String(import.meta.env.VITE_LIVE_WS_URL ?? '').trim()): URL {
+  const endpoint = new URL(configuredUrl || '/ws', window.location.origin);
+  if (endpoint.protocol === 'https:') endpoint.protocol = 'wss:';
+  if (endpoint.protocol === 'http:') endpoint.protocol = 'ws:';
+  if (endpoint.protocol !== 'ws:' && endpoint.protocol !== 'wss:') throw new Error('Invalid fleet endpoint.');
+  endpoint.hash = '';
+  return endpoint;
+}
+
 export type LiveMessage = Record<string, unknown> & { type?: string };
 
 export type LiveEventHandler = (message: any) => void;
@@ -78,20 +87,11 @@ export class LiveClient {
   }
 
   private url(): string {
-    const params = new URLSearchParams({
-      user_id: this.options.userId,
-      team_id: this.options.teamId,
-      ...(this.options.client ? { client: this.options.client } : {}),
-    });
-    // An explicitly configured URL (VITE_LIVE_WS_URL pointing at an externally
-    // hosted mesh) still gets the identity parameters appended.
-    if (this.options.url) {
-      return this.options.url.includes('?')
-        ? `${this.options.url}&${params.toString()}`
-        : `${this.options.url}?${params.toString()}`;
-    }
-    const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-    return `${protocol}//${window.location.host}/ws?${params.toString()}`;
+    const endpoint = getFleetEndpoint(this.options.url);
+    endpoint.searchParams.set('user_id', this.options.userId);
+    endpoint.searchParams.set('team_id', this.options.teamId);
+    if (this.options.client) endpoint.searchParams.set('client', this.options.client);
+    return endpoint.toString();
   }
 
   private async open(): Promise<void> {

@@ -51,6 +51,7 @@ async function harness({ meshTicketSecret, wsBackendUrl } = {}) {
   const mcpRelay = async ({ identity, message }) => {
     relayCalls.push({ identity, message });
     const canned = {
+      request_state: { type: 'state', team_id: identity.teamId, user_id: identity.userId },
       post_intent: { type: 'ack', status: 'claimed', scope: message.scope },
       check_intent: { type: 'scope_status', scope: message.scope, available: true, claimed_by_others: [], holders: [] },
       complete_intent: { type: 'complete_ack', status: 'released', scope: message.scope },
@@ -340,10 +341,10 @@ test('a valid token lists the three intent tools and attributes tool calls to th
     assert.equal(ack.scope, 'auth');
 
     // THE core invariant: identity came from the token, never the agent.
-    assert.equal(h.relayCalls.length, 1);
+    assert.deepEqual(h.relayCalls.map(({ message }) => message.type), ['request_state', 'post_intent']);
     assert.deepEqual(h.relayCalls[0].identity, { userId: h.owner.id, teamId: workspace.id });
-    assert.equal(h.relayCalls[0].message.user_id, h.owner.id, 'the relayed claim is attributed to the paired user');
-    assert.equal(h.relayCalls[0].message.scope, 'auth');
+    assert.equal(h.relayCalls[1].message.user_id, h.owner.id, 'the relayed claim is attributed to the paired user');
+    assert.equal(h.relayCalls[1].message.scope, 'auth');
 
     // The "last used" timestamp is bumped — the UI can show agent activity.
     const refreshed = await (await h.request('GET', `/api/workspaces/${workspace.id}/pairing`)).json();
@@ -412,6 +413,16 @@ test('authenticated MCP and browser share the production mesh and see claim chan
   const prefix = `/api/workspaces/${workspace.id}`;
   const { ticket } = await (await h.request('GET', `${prefix}/live-ticket`)).json();
   const { token } = await (await h.request('GET', `${prefix}/pairing`)).json();
+  const terminal = await h.request('POST', '/api/agent/live-ticket', { user: null, headers: { authorization: `Bearer ${token}` } });
+  assert.equal(terminal.status, 200);
+  const terminalPairing = await terminal.json();
+  assert.equal(terminalPairing.userId, h.owner.id);
+  assert.equal(terminalPairing.teamId, workspace.id);
+  assert.ok(terminalPairing.ticket);
+  const missingToken = await h.request('POST', '/api/agent/live-ticket', { user: null });
+  assert.equal(missingToken.status, 401);
+  const handshake = await h.mcpPost({ jsonrpc: '2.0', id: 1, method: 'initialize' }, token);
+  assert.equal((await handshake.json()).result.serverInfo.name, 'interlock-mcp');
   const socket = new WebSocket(wsBackendUrl, meshProtocols(ticket));
   t.after(async () => {
     socket.terminate();

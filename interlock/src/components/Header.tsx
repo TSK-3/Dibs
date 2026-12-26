@@ -61,7 +61,7 @@ export function Header({ currentPath, onNavigate, user, onSignOut, connection }:
             </button>
             <button className="hidden lg:block" aria-label="Sign out" title="Sign out" onClick={onSignOut}><LogOut size={17} /></button>
           </div>
-        </> : <a href="#example" className="text-sm subtle-action">Try a claim ↘</a>}
+        </> : <a href="#sign-in" className="text-sm subtle-action">Sign in</a>}
       </div>
     </header>
   );

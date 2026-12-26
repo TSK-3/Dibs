@@ -144,7 +144,6 @@ export function handleMessage(session, raw, deps) {
     session.client = typeof msg.client === 'string' && ID_PATTERN.test(msg.client) ? msg.client : 'client';
     session.identified = true;
     register(session);
-    presence?.join({ user_id: session.userId, team_id: session.teamId, connected_at: Date.now(), client: session.client });
     logger.log?.(`[ws] ${session.userId}@${session.teamId} connected via hello`);
     return session.send(statePayload(store, session, presence));
   }

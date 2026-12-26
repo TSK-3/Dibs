@@ -8,6 +8,7 @@ import { NavigationPath } from '../../types';
 import { useWorkspace } from '../../state/WorkspaceContext';
 import { Pairing, getPairing, regeneratePairing } from '../../lib/pairingClient';
 import { PhonePairingCard } from './PhonePairingCard';
+import { agentClients, agentConfig, type AgentClient } from '../../lib/agentSetup';
 import { describeApiError } from '../../lib/apiClient';
 
 interface PairAgentViewProps {
@@ -67,6 +68,7 @@ export const PairAgentView: React.FC<PairAgentViewProps> = ({ onNavigate }) => {
   const [pairing, setPairing] = useState<Pairing | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [client, setClient] = useState<AgentClient>('codex');
   const [visible, setVisible] = useState(false);
   const [regenerating, setRegenerating] = useState(false);
 
@@ -86,6 +88,7 @@ export const PairAgentView: React.FC<PairAgentViewProps> = ({ onNavigate }) => {
   }, []);
 
   useEffect(() => {
+    setVisible(false);
     if (workspaceId) void load(workspaceId);
   }, [workspaceId, load]);
 
@@ -124,7 +127,7 @@ export const PairAgentView: React.FC<PairAgentViewProps> = ({ onNavigate }) => {
     );
   }
 
-  const configText = pairing ? JSON.stringify(pairing.config, null, 2) : '';
+  const configText = pairing?.workspaceId === activeWorkspace.id ? agentConfig(client, pairing) : '';
 
   return (
     <div className="page">
@@ -146,7 +149,7 @@ export const PairAgentView: React.FC<PairAgentViewProps> = ({ onNavigate }) => {
         <div className="flex items-center justify-center py-20">
           <span className="font-mono text-xs uppercase tracking-widest text-white">Loading pairing token…</span>
         </div>
-      ) : pairing ? (
+      ) : pairing?.workspaceId === activeWorkspace.id ? (
         <>
           {/* CARD 1: THE MCP CONFIG BLOCK */}
           <div className="panel">
@@ -162,39 +165,23 @@ export const PairAgentView: React.FC<PairAgentViewProps> = ({ onNavigate }) => {
               </div>
             </div>
 
-            <pre className="bg-black border border-white/40 rounded-md p-4 whitespace-pre-wrap break-all text-[12.5px] leading-relaxed font-mono text-white">
-              {visible ? configText : 'Configuration hidden. Copy it directly into your MCP settings.'}
+            <label className="flex flex-col gap-2 text-sm">
+              Agent client
+              <select className="field max-w-sm" value={client} onChange={(event) => setClient(event.target.value as AgentClient)}>
+                {Object.entries(agentClients).map(([id, item]) => <option key={id} value={id}>{item.label}</option>)}
+              </select>
+            </label>
+            <p className="font-mono text-xs">{agentClients[client].location}</p>
+            <pre className="bg-black border border-white/40 rounded-md p-4 overflow-x-auto text-xs leading-relaxed font-mono text-white">
+              {visible || client !== 'cursor' ? configText : 'Configuration hidden. Copy it directly into your MCP settings.'}
             </pre>
-
-            <div className="flex flex-col gap-2 text-xs text-white leading-relaxed">
-              <div className="flex items-start gap-2">
-                <span className="material-symbols-outlined text-[16px] text-white">terminal</span>
-                <span>
-                  <span className="text-white font-medium">Cursor:</span> paste into{' '}
-                  <code className="font-mono text-[11px] bg-black px-1.5 py-0.5 rounded">~/.cursor/mcp.json</code>{' '}
-                  (or the project's <code className="font-mono text-[11px] bg-black px-1.5 py-0.5 rounded">.cursor/mcp.json</code>),
-                  then reload MCP servers.
-                </span>
-              </div>
-              <div className="flex items-start gap-2">
-                <span className="material-symbols-outlined text-[16px] text-white">terminal</span>
-                <span>
-                  <span className="text-white font-medium">Claude Code:</span> add the same entry to the{' '}
-                  <code className="font-mono text-[11px] bg-black px-1.5 py-0.5 rounded">mcpServers</code> section of
-                  your MCP settings.
-                </span>
-              </div>
-              <div className="flex items-start gap-2">
-                <span className="material-symbols-outlined text-[16px] text-white">bolt</span>
-                <span>
-                  Once connected, the agent gets three tools —{' '}
-                  <code className="font-mono text-[11px] bg-black px-1.5 py-0.5 rounded">post_intent</code>,{' '}
-                  <code className="font-mono text-[11px] bg-black px-1.5 py-0.5 rounded">check_intent</code>,{' '}
-                  <code className="font-mono text-[11px] bg-black px-1.5 py-0.5 rounded">complete_intent</code> — all
-                  attributed to you.
-                </span>
-              </div>
-            </div>
+            {['codex', 'claude', 'opencode'].includes(client) && (
+              <p className="text-sm">Set <code>INTERLOCK_TOKEN</code> to your pairing token before launching the client.</p>
+            )}
+            {client === 'copilot' && <p className="text-sm">VS Code prompts for your pairing token when you start this MCP server.</p>}
+            {agentClients[client].docs && (
+              <a href={agentClients[client].docs} target="_blank" rel="noreferrer" className="text-sm underline self-start">Client setup guide ↗</a>
+            )}
           </div>
 
           {/* CARD 2: THE TOKEN ITSELF + SAFETY */}

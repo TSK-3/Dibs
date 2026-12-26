@@ -125,6 +125,9 @@ export function startServer(options = {}) {
       byUser.set(key, set);
     }
     set.add(session.ws);
+    const entry = { user_id: session.userId, team_id: session.teamId, connected_at: Date.now(), client: session.client };
+    if (session.client === 'mcp-agent') presence.recordActivity(entry);
+    else presence.join(entry);
   };
 
   const unregister = (session) => {
@@ -232,9 +235,6 @@ export function startServer(options = {}) {
       session.client = qClient && ID_PATTERN.test(qClient) ? qClient : 'client';
       session.identified = true;
       register(session);
-      presence.join({
-        user_id: session.userId, team_id: session.teamId, connected_at: Date.now(), client: session.client,
-      });
       session.send(statePayload(store, session, presence));
       logger.log?.(`[ws] ${qUserId}@${qTeamId} connected`);
     } else {
@@ -273,9 +273,7 @@ export function startServer(options = {}) {
       clearTimeout(expiryTimer);
       if (session.identified) {
         unregister(session);
-        if (!byUser.has(keyOf(session.teamId, session.userId))) {
-          presence.leave(session.teamId, session.userId);
-        }
+        if (session.client !== 'mcp-agent') presence.leave(session.teamId, session.userId, session.client);
       }
     });
     ws.on('error', (err) => logger.warn?.(`[ws] socket error (${session.userId ?? 'unknown'}): ${err.message}`));
@@ -283,6 +281,7 @@ export function startServer(options = {}) {
 
   // Heartbeat: venue wifi silently drops sockets — reap the dead ones (PRD §3.1).
   const heartbeat = setInterval(() => {
+    presence.pruneActivity();
     for (const ws of wss.clients) {
       if (ws.isAlive === false) {
         try {

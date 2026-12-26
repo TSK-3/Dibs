@@ -1,6 +1,6 @@
 import React from 'react';
 import { NavigationPath } from '../../types';
-import { ArrowUpRight, LockKeyhole, Smartphone, Monitor, TriangleAlert, X } from 'lucide-react';
+import { ArrowUpRight, LockKeyhole, TriangleAlert, X } from 'lucide-react';
 import { useAuth } from '../../auth/AuthContext';
 import { formatTimestamp } from '../../lib/authClient';
 
@@ -166,88 +166,40 @@ export const AuthView: React.FC<AuthViewProps> = ({ onNavigate }) => {
     );
   }
 
-  const ready = providers.filter(p => p.configured && (p.id !== 'demo' || p.demo))
-    .sort((a, b) => Number(b.id === 'github') - Number(a.id === 'github'));
+  const github = providers.find((provider) => provider.id === 'github');
+  const demo = providers.find((provider) => provider.demo && provider.configured);
+  const githubAction = github?.configured ? 'github' : demo?.id;
+  const otherProviders = providers.filter((provider) => provider.configured && provider.id !== 'github' && !provider.demo);
   return (
     <div className="landing">
       <section className="intro">
-        <h1>Claim a file.<br />Avoid conflicts.</h1>
-        <p>See what your teammates and coding agents are working on. Get notified when your edits overlap.</p>
-        <div className="mt-8 w-full max-w-sm flex flex-col gap-3">
-          {error && <Banner tone="error" onDismiss={clearError}>{error}</Banner>}
-          {notice && <Banner tone="notice">{notice}</Banner>}
-          {!ready.length && (
-            <div role="status" className="text-sm leading-relaxed">
-              <p>{providers.length ? 'Sign-in is waiting for a provider.' : 'Sign-in is temporarily unavailable.'} Try the interactive example while you wait.</p>
-              <button className="primary-action mt-4 w-full" onClick={() => window.location.reload()}>Retry sign-in</button>
-            </div>
-          )}
-          {ready.map((p, index) => (
-            <button key={p.id} type="button" onClick={() => signIn(p.id)} disabled={busyProvider !== null}
-              className={index === 0 ? 'primary-action' : 'secondary-action'}>
-              <ProviderMark id={p.id} />
-              {busyProvider === p.id ? 'Signing in…' : p.demo ? 'Use local demo identity' : 'Continue with ' + p.label}
-            </button>
-          ))}
-          {ready.some(p => p.demo) && <p className="text-xs">Demo identity is available on this computer only.</p>}
-        </div>
+        <h1>Agents <br /><span className="text-white/70">in sync.</span></h1>
+        <p>Coordinate your coding agents in one workspace. See what’s claimed and get an alert when work overlaps.</p>
       </section>
-      <ClaimExample />
+      <section id="sign-in" className="signin-card" aria-labelledby="signin-title">
+        <img className="size-11" src="/interlock-logo.svg" alt="" />
+        <div>
+          <h2 id="signin-title" className="text-2xl font-semibold tracking-tight">Sign in to Interlock</h2>
+          <p className="mt-1 text-sm text-white/75">Access your team and workspaces.</p>
+        </div>
+        {error && <Banner tone="error" onDismiss={clearError}>{error}</Banner>}
+        {notice && <Banner tone="notice">{notice}</Banner>}
+        <button
+          type="button"
+          className="primary-action"
+          disabled={!githubAction || busyProvider !== null}
+          onClick={() => githubAction && signIn(githubAction)}
+        >
+          <GitHubMark /> {busyProvider && busyProvider === githubAction ? 'Signing in…' : 'Sign in with GitHub'}
+        </button>
+        {githubAction === 'demo' && <p className="text-xs text-white/75">GitHub sign-in opens the local preview until OAuth is configured.</p>}
+        {!githubAction && <p className="text-xs text-white/75">{providers.length ? 'GitHub sign-in requires GITHUB_CLIENT_ID and GITHUB_CLIENT_SECRET.' : 'The identity service is temporarily unavailable.'}</p>}
+        {otherProviders.map((provider) => (
+          <button key={provider.id} type="button" className="secondary-action" disabled={busyProvider !== null} onClick={() => signIn(provider.id)}>
+            <ProviderMark id={provider.id} /> {busyProvider === provider.id ? 'Signing in…' : 'Sign in with ' + provider.label}
+          </button>
+        ))}
+      </section>
     </div>
   );
 };
-
-// A self-contained illustration. It has no session, workspace or network access.
-// Repeating the mark with clipped outlines lets each band cross the other once.
-function InterlockMark() {
-  return (
-    <svg viewBox="0 0 480 290" className="brand-art" aria-hidden="true">
-      <defs>
-        <g id="band" fill="none" stroke="currentColor">
-          <rect width="208" height="166" rx="54" stroke="black" strokeWidth="54" />
-          {Array.from({length: 13}, (_, i) => {
-            const inset = (i - 6) * 4;
-            return <rect key={i} x={inset} y={inset} width={208 - inset*2} height={166 - inset*2}
-              rx={54 - inset} strokeWidth={1.7} />;
-          })}
-        </g>
-        <clipPath id="crossing"><rect x="92" y="122" width="102" height="84" /></clipPath>
-      </defs>
-      <g transform="translate(240 145) rotate(-26) translate(-174 -122)">
-        <use href="#band" />
-        <use href="#band" x="140" y="78" />
-        <use href="#band" clipPath="url(#crossing)" />
-      </g>
-    </svg>
-  );
-}
-
-function ClaimExample() {
-  const [owner, setOwner] = React.useState('Web');
-  const [blocked, setBlocked] = React.useState(false);
-  return (
-    <section id="example" aria-label="Interactive example" className="w-full max-w-lg mx-auto">
-      <InterlockMark />
-      <div className="mt-6 mx-auto max-w-sm">
-        <div className="flex items-center justify-between gap-2 font-mono text-xs">
-          <span className="text-sm font-medium">Try a claim</span>
-          <code>src/app.ts</code>
-        </div>
-        <div className="my-4 grid grid-cols-2 gap-3">
-          {['Web', 'Phone'].map(device => (
-            <button key={device} onClick={() => {
-              setBlocked(Boolean(owner && owner !== device));
-              if (!owner || owner === device) setOwner(owner ? '' : device);
-            }} className={`flex items-center justify-center gap-2 py-3 rounded-full border text-sm ${owner === device ? 'bg-white border-white text-black' : 'border-white/40 hover:border-white'}`}>
-              {device === 'Web' ? <Monitor size={16} /> : <Smartphone size={16} />}
-              {device} · {owner === device ? 'Release' : 'Claim'}
-            </button>
-          ))}
-        </div>
-        <p className="text-sm text-center" role="status">
-          {blocked ? 'Conflict. Release the file on ' + owner + ' first.' : owner ? owner + ' holds the claim.' : 'Available to either device.'}
-        </p>
-      </div>
-    </section>
-  );
-}
